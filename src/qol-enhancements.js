@@ -5,16 +5,15 @@
 
 const cleanText = (value) => String(value || '').replace(/\s+/g, ' ').trim();
 
-const RELEASE_VERSION = '3.0.0';
+const RELEASE_VERSION = '5.0.0';
 const RELEASE_CHANGES = [
-  'New Today command center with schedule-first daily actions',
-  'Focused Weight page and a single Stack Response analysis in Insights',
-  'Rebuilt Protocols, Dose History, Inventory and agenda-first Calendar surfaces',
-  'Unit-based doses now show the calculated mg equivalent when vial concentration is known',
-  'More/settings cleaned up with Wellness and other legacy clutter removed from normal navigation',
-  'Backup status, changelog, stronger contrast, calmer motion and a unified mint-first design system',
-  'Retired the older 2.5 structural and Build 5 runtime layers',
-  'No stored weights, doses, protocols, vials or history were intentionally changed by the 3.0 UI cleanup',
+  'A full redesign: warm ember visual system, Space Grotesk display type, solid cards',
+  'Today now opens with a next-dose countdown hero and a weight snapshot strip',
+  'The dose list is one chronological timeline instead of stacked Morning/Evening groups',
+  'Progress leads with the weight chart, then big stat tiles, then history',
+  'Protocol rows show the dose big with a status rail; history groups carry a med-color rail',
+  'Flat header bar and a full-width dock nav replace the floating glass chrome',
+  'No stored weights, doses, protocols, vials or history were changed by the 5.0 redesign',
 ];
 
 function detectPage() {
@@ -105,7 +104,7 @@ function showWhatsNewOnce() {
     <div class="pt-whats-new-card">
       <div class="pt-release-notes__eyebrow">WHAT’S NEW</div>
       <div class="pt-whats-new-title">PepTalk ${RELEASE_VERSION}</div>
-      <div class="pt-whats-new-subtitle">The full PepTalk 3.0 rebuild</div>
+      <div class="pt-whats-new-subtitle">The full PepTalk 5.0 redesign</div>
       <ul>${RELEASE_CHANGES.map((item) => `<li>${item}</li>`).join('')}</ul>
       <button type="button" class="pt-whats-new-dismiss">Got it</button>
     </div>

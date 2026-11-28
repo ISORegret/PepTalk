@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { ComposedChart, LineChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceArea, ReferenceLine } from 'recharts';
-import { Scale, Syringe, Plus, TrendingDown, TrendingUp, Calendar, Trash2, Edit2, X, Activity, Calculator, LayoutDashboard, Wrench, ChevronDown, Bell, Ruler, Camera, Target, Clock, CheckCircle, AlertCircle, BookOpen, Smile, Meh, Frown, Zap, CalendarDays, Droplets, Beef, FileDown, MoreHorizontal, Trophy, UtensilsCrossed, Droplet, User, Cloud, WifiOff, Download, Sparkles, ChevronLeft, Stethoscope, Search, Layers, Info, Moon, HelpCircle, FileText, BarChart3 } from 'lucide-react';
+import { Scale, Syringe, Plus, TrendingDown, TrendingUp, Calendar, Trash2, Edit2, X, Activity, Calculator, LayoutDashboard, Wrench, ChevronDown, Bell, Ruler, Camera, Target, Clock, CheckCircle, AlertCircle, BookOpen, Smile, Meh, Frown, Zap, CalendarDays, Droplets, Beef, FileDown, MoreHorizontal, Trophy, UtensilsCrossed, Droplet, User, Cloud, WifiOff, Download, Sparkles, ChevronLeft, Stethoscope, Search, Layers, Info, Moon, HelpCircle, FileText, BarChart3, HeartPulse, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useSupabaseAuth } from './context/SupabaseAuthContext.jsx';
 import { checkForAppUpdate, dismissUpdatePrompt, openDownloadUrl } from './lib/appUpdateCheck.js';
 import { formatCloudError, scheduleCloudSync } from './lib/cloudSync.js';
@@ -17,7 +17,7 @@ import GraphicalSummaryModal from './GraphicalSummaryModal.jsx';
 import { computeSleepHours } from './lib/sleepUtils.js';
 import { compressImageFileToDataUrl } from './lib/imageCompress.js';
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '5.0.0';
 // Confirmed Regimen protocol concentrations. These belong to the protocol, not
 // to Inventory, and let Today show the agreed U-100 draw without vial linking.
 const REGIMEN_PROTOCOL_CONCENTRATIONS = {
@@ -1494,6 +1494,19 @@ const PepTalk = () => {
   const [chartRangeWeeks, setChartRangeWeeks] = useState(0); // 0 = all, 4, 8, 12
   const [appleHealthImportHistory, setAppleHealthImportHistory] = useState([]);
   const [appleWeightDailyStrategy, setAppleWeightDailyStrategy] = useState('morning');
+  // Live Apple Health (HealthKit) sync — native iPhone app only, read-only.
+  // Status is device-local (permissions live on the phone), so it is stored
+  // under its own key and is NOT part of cloud backup.
+  const [healthKitRecord, setHealthKitRecord] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('health-healthkit-sync')) || { status: 'not-connected', lastSyncAt: null, lastSummary: null };
+    } catch {
+      return { status: 'not-connected', lastSyncAt: null, lastSummary: null };
+    }
+  });
+  const [healthKitAvailability, setHealthKitAvailability] = useState({ checked: false, available: false, platform: 'web', reason: null });
+  const [healthKitBusy, setHealthKitBusy] = useState(false);
+  const [healthKitError, setHealthKitError] = useState(null);
   const [lastBackupAt, setLastBackupAt] = useState(null);
   const [insightsExpandedMed, setInsightsExpandedMed] = useState(null); // medication name or null
   const [insightsShowLevelsHelp, setInsightsShowLevelsHelp] = useState(false);
@@ -1809,6 +1822,24 @@ const PepTalk = () => {
     const el = moreSectionRefs.current[activeMoreSection];
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }, [activeTab, activeMoreSection]);
+
+  // Check HealthKit availability when the Apple Health card is opened (More → Tools → Data).
+  // The check is lazy and guarded: on web the service never loads the native plugin.
+  useEffect(() => {
+    if (activeTab !== 'more' || activeMoreSection !== 'tools' || activeToolSection !== 'data') return;
+    if (healthKitAvailability.checked) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const svc = await import('./lib/healthKitSync');
+        const res = await svc.getHealthKitAvailability();
+        if (!cancelled) setHealthKitAvailability({ checked: true, ...res });
+      } catch (error) {
+        if (!cancelled) setHealthKitAvailability({ checked: true, available: false, platform: 'web', reason: error?.message || String(error) });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeTab, activeMoreSection, activeToolSection, healthKitAvailability.checked]);
   
   // Celebration trigger function
   const celebrate = (message) => {
@@ -3277,6 +3308,82 @@ const PepTalk = () => {
     reader.readAsText(file);
   };
 
+  // Live Apple Health (HealthKit) sync — native iPhone app only, read-only.
+  // Merges HealthKit weight/sleep into PepTalk's existing entries (deduped
+  // by day, so re-syncing never duplicates) and updates profile height.
+  const runHealthKitSync = async (svc) => {
+    setHealthKitBusy(true);
+    setHealthKitError(null);
+    try {
+      const result = await svc.syncHealthKitData({
+        weightEntries,
+        sleepEntries,
+        userProfile,
+        dailyStrategy: appleWeightDailyStrategy,
+      });
+      if (result.summary.weightsAdded > 0) {
+        setWeightEntries(result.weightEntries);
+        saveData('health-weight-entries', result.weightEntries);
+      }
+      if (result.summary.sleepAdded > 0) {
+        setSleepEntries(result.sleepEntries);
+        saveData('health-sleep-entries', result.sleepEntries);
+      }
+      if (result.profilePatch) {
+        const updatedProfile = { ...userProfile, ...result.profilePatch };
+        setUserProfile(updatedProfile);
+        saveData('health-user-profile', updatedProfile);
+      }
+      const nextRecord = {
+        status: 'connected',
+        connectedAt: healthKitRecord.connectedAt || result.summary.syncedAt,
+        lastSyncAt: result.summary.syncedAt,
+        lastSummary: result.summary,
+      };
+      setHealthKitRecord(nextRecord);
+      svc.saveHealthKitSyncRecord(nextRecord);
+    } catch (error) {
+      console.error('HealthKit sync failed:', error);
+      setHealthKitError(error?.message || 'Could not sync with Apple Health.');
+    } finally {
+      setHealthKitBusy(false);
+    }
+  };
+
+  const handleHealthKitConnect = async () => {
+    setHealthKitBusy(true);
+    setHealthKitError(null);
+    try {
+      const svc = await import('./lib/healthKitSync');
+      const access = await svc.requestHealthKitAccess();
+      if (!access.granted) {
+        setHealthKitError('Apple Health permission was not granted. Turn it on in iPhone Settings → PepTalk, or in the Health app under Sharing, then try again.');
+        return;
+      }
+      await runHealthKitSync(svc);
+    } catch (error) {
+      console.error('HealthKit connect failed:', error);
+      setHealthKitError(error?.message || 'Could not connect to Apple Health.');
+    } finally {
+      setHealthKitBusy(false);
+    }
+  };
+
+  const handleHealthKitDisconnect = () => {
+    // Clears PepTalk's local sync status only. The actual Health permission
+    // lives in iOS and is revoked in iPhone Settings → PepTalk → Health.
+    (async () => {
+      try {
+        const svc = await import('./lib/healthKitSync');
+        svc.clearHealthKitSyncRecord();
+      } catch {
+        // ignore
+      }
+    })();
+    setHealthKitRecord({ status: 'not-connected', lastSyncAt: null, lastSummary: null });
+    setHealthKitError(null);
+  };
+
   // Print/save as PDF — Constitute calculator (opens print dialog; user can "Save as PDF")
   const printDoctorSummary = () => {
     const sortedWeights = sortWeightByDateAsc(weightEntries);
@@ -3451,6 +3558,7 @@ const wipeAllData = () => {
     'health-sleep-entries',
     'health-apple-import-history',
     'health-apple-weight-strategy',
+    'health-healthkit-sync',
     'health-last-backup-at',
     'health-dose-actions',
     'peptalk-cloud-opt-out',
@@ -3478,6 +3586,7 @@ const wipeAllData = () => {
   setGoalUserStack([]);
   setSleepEntries([]);
   setAppleHealthImportHistory([]);
+  setHealthKitRecord({ status: 'not-connected', lastSyncAt: null, lastSummary: null });
   setAppleWeightDailyStrategy('morning');
   setLastBackupAt(null);
   setDoseActions([]);
@@ -5343,6 +5452,34 @@ const wipeAllData = () => {
   };
   const todayDoseRows = getTodayDoseRows();
 
+  // PepTalk 5.0 — next-dose countdown hero data (read-only, derived from existing rows)
+  const nextDose = todayDoseRows.find((row) => row.status === 'due')
+    || todayDoseRows.find((row) => !['done', 'skipped'].includes(row.status))
+    || null;
+  const nextDoseInfo = (() => {
+    if (!nextDose) return null;
+    if (nextDose.status === 'overdue') {
+      const d = nextDose.overdueDays || 0;
+      return { big: d > 0 ? `${d}d` : 'Now', label: d > 0 ? `${d} day${d === 1 ? '' : 's'} overdue — take it when you can` : 'Overdue — take it when you can', progress: 100 };
+    }
+    const [hh, mm] = String(nextDose.preferredTime || '09:00').split(':').map(Number);
+    const now = new Date();
+    const target = new Date(now);
+    target.setHours(Number.isFinite(hh) ? hh : 9, Number.isFinite(mm) ? mm : 0, 0, 0);
+    const diffMs = target.getTime() - now.getTime();
+    if (diffMs <= 0) return { big: 'Now', label: 'Due now', progress: 100 };
+    const totalMin = Math.round(diffMs / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    const dayMin = now.getHours() * 60 + now.getMinutes();
+    const doseMin = (Number.isFinite(hh) ? hh : 9) * 60 + (Number.isFinite(mm) ? mm : 0);
+    return {
+      big: h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`,
+      label: `until ${formatDoseTime(nextDose.preferredTime)}`,
+      progress: doseMin > 0 ? Math.min(100, Math.max(0, Math.round((dayMin / doseMin) * 100))) : 0,
+    };
+  })();
+
   const setTodayDoseAction = (row, status) => {
     const today = getTodayLocal();
     const remaining = doseActions.filter((action) => !(action.medication === row.medication && action.date === today));
@@ -5757,7 +5894,7 @@ const wipeAllData = () => {
             </div>
             <p className="text-gold-400 text-sm font-medium mb-3">v{APP_VERSION} — A clearer, fully modernized PepTalk</p>
             <div className="text-gray-300 text-sm space-y-3 mb-4 pr-2">
-              <p><strong className="text-white">Summary</strong> — Morning, evening, and completed doses with one-tap Taken, Take later, and Skip actions, plus your weekly review.</p>
+              <p><strong className="text-white">Summary</strong> — Next-dose countdown, one chronological schedule timeline with one-tap Taken, Take later, and Skip actions, plus your weekly review.</p>
               <p><strong className="text-white">Weight</strong> — A prominent seven-day trend, clean Apple Health imports, and flags for readings worth reviewing.</p>
               <p><strong className="text-white">Protocols</strong> — The source of truth for dose, schedule, alerts, phases, blends, cycles, and inventory.</p>
               <p><strong className="text-white">Insights</strong> — Estimated medication levels, protocol phases, detailed history, and weekly dose-versus-weight analysis.</p>
@@ -5892,25 +6029,25 @@ const wipeAllData = () => {
         
         /* Legacy named actions inherit the new tactile button system. */
         .btn-primary {
-          background: linear-gradient(135deg, #7cf7e4 0%, #4dd8c8 100%);
-          color: #071612;
-          box-shadow: 0 10px 30px -16px rgba(94, 234, 212, 0.8);
+          background: linear-gradient(135deg, #FF8A5C 0%, #FF5C1F 100%);
+          color: #1A0E06;
+          box-shadow: 0 10px 30px -16px rgba(255, 92, 31, 0.8);
         }
         .btn-primary:hover {
-          box-shadow: 0 14px 34px -16px rgba(94, 234, 212, 0.9);
+          box-shadow: 0 14px 34px -16px rgba(255, 92, 31, 0.9);
         }
         .btn-primary:active {
-          box-shadow: 0 6px 20px -12px rgba(94, 234, 212, 0.75);
+          box-shadow: 0 6px 20px -12px rgba(255, 92, 31, 0.75);
         }
         
         .btn-secondary {
-          background: linear-gradient(135deg, rgba(167,139,250,.22), rgba(94,234,212,.14));
-          border: 1px solid rgba(167,139,250,.32);
-          box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 12px 30px -22px rgba(139,92,246,.8);
+          background: linear-gradient(135deg, rgba(255,176,32,.22), rgba(94,234,212,.14));
+          border: 1px solid rgba(255,176,32,.32);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 12px 30px -22px rgba(255,92,31,.8);
         }
         .btn-secondary:hover {
-          border-color: rgba(167,139,250,.55);
-          box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 14px 34px -20px rgba(139,92,246,.9);
+          border-color: rgba(255,176,32,.55);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 14px 34px -20px rgba(255,92,31,.9);
         }
         
         .btn-amber {
@@ -6007,11 +6144,11 @@ const wipeAllData = () => {
       <div className="app-frame max-w-2xl mx-auto">
         <header className="app-header flex items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="brand-mark h-11 w-11 text-slate-950 flex items-center justify-center shrink-0">
+            <div className="brand-mark h-10 w-10 text-slate-950 flex items-center justify-center shrink-0">
               <Syringe className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-[1.35rem] font-bold text-white tracking-tight">PepTalk</h1>
+              <h1 className="font-display text-[1.5rem] font-bold text-white tracking-tight">PepTalk</h1>
               <p className="page-context text-xs mt-0.5 font-medium">
                 {activeTab === 'summary' ? 'Today' : activeTab === 'weight' ? 'Progress' : activeTab === 'protocols' ? 'Protocol' : activeTab === 'insights' ? 'Progress · analysis' : activeTab === 'injections' ? 'Dose history' : 'More'}
               </p>
@@ -6058,6 +6195,51 @@ const wipeAllData = () => {
         {/* SUMMARY TAB */}
         {(activeTab === 'summary' || activeTab === 'cycles') && (
           <div key="summary" className="space-y-4 tab-enter">
+            {/* PepTalk 5.0 — next-dose countdown hero */}
+            {todayDoseRows.length > 0 && nextDose && nextDoseInfo && (
+              <section className="pt5-next-dose">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="pt5-eyebrow">Next dose</p>
+                    <div className="pt5-next-dose__count mt-2">{nextDoseInfo.big}</div>
+                    <p className="mt-1 text-[11px] font-medium" style={{ color: '#FFC9A8' }}>{nextDoseInfo.label}</p>
+                  </div>
+                  <button type="button" onClick={() => markTodayDoseTaken(nextDose)} className="pt5-next-dose__taken shrink-0 rounded-xl px-4 py-2.5 text-xs">Mark taken</button>
+                </div>
+                <div className="mt-3">
+                  <p className="pt5-next-dose__med">{nextDose.medication}</p>
+                  <p className="pt5-next-dose__dose">{formatTodayDose(nextDose)} · {formatDoseTime(nextDose.preferredTime)}</p>
+                </div>
+                <div className="pt5-next-dose__bar mt-4"><div style={{ width: `${nextDoseInfo.progress}%` }} /></div>
+                <div className="pt5-weight-strip">
+                  <div>
+                    <p className="pt5-eyebrow" style={{ color: '#FFC9A8' }}>Weight</p>
+                    <p className="pt5-weight-strip__num mt-1">{stats.current}<small> lb</small></p>
+                  </div>
+                  <span className={`inline-flex rounded-full px-3 py-1.5 text-sm font-semibold ${parseFloat(stats.change) < 0 ? 'bg-green-500/12 text-green-400' : parseFloat(stats.change) > 0 ? 'bg-red-500/12 text-red-400' : 'bg-white/[0.06] text-gray-300'}`}>
+                    {parseFloat(stats.change) > 0 ? '+' : ''}{stats.change} lb
+                  </span>
+                  <button type="button" onClick={() => { setActiveTab('weight'); setShowAddForm(true); }} className="shrink-0 text-xs font-semibold text-white underline decoration-white/30 underline-offset-4">Log weight →</button>
+                </div>
+              </section>
+            )}
+            {todayDoseRows.length > 0 && !nextDose && (
+              <section className="pt5-next-dose">
+                <p className="pt5-eyebrow">Today</p>
+                <p className="pt5-next-dose__med mt-2">All doses done</p>
+                <p className="pt5-next-dose__dose">Nothing left on the schedule — nice work.</p>
+                <div className="pt5-weight-strip">
+                  <div>
+                    <p className="pt5-eyebrow" style={{ color: '#FFC9A8' }}>Weight</p>
+                    <p className="pt5-weight-strip__num mt-1">{stats.current}<small> lb</small></p>
+                  </div>
+                  <span className={`inline-flex rounded-full px-3 py-1.5 text-sm font-semibold ${parseFloat(stats.change) < 0 ? 'bg-green-500/12 text-green-400' : parseFloat(stats.change) > 0 ? 'bg-red-500/12 text-red-400' : 'bg-white/[0.06] text-gray-300'}`}>
+                    {parseFloat(stats.change) > 0 ? '+' : ''}{stats.change} lb
+                  </span>
+                  <button type="button" onClick={() => { setActiveTab('weight'); setShowAddForm(true); }} className="shrink-0 text-xs font-semibold text-white underline decoration-white/30 underline-offset-4">Log weight →</button>
+                </div>
+              </section>
+            )}
             {/* Today — the primary daily action surface */}
             <section className="ui-hero-panel overflow-hidden">
               <div className="ui-hero-panel__wash" aria-hidden />
@@ -6083,20 +6265,19 @@ const wipeAllData = () => {
                 {todayDoseRows.length > 0 ? (
                   <div className="mt-5 space-y-4">
                     {[
-                      ['Morning', todayDoseRows.filter((row) => !['done', 'skipped'].includes(row.status) && Number(String(row.preferredTime || '09:00').split(':')[0]) < 12)],
-                      ['Evening', todayDoseRows.filter((row) => !['done', 'skipped'].includes(row.status) && Number(String(row.preferredTime || '09:00').split(':')[0]) >= 12)],
+                      ['Schedule', todayDoseRows.filter((row) => !['done', 'skipped'].includes(row.status))],
                       ['Completed', todayDoseRows.filter((row) => ['done', 'skipped'].includes(row.status))],
                     ].filter(([, rows]) => rows.length > 0).map(([group, rows]) => (
                       <div key={group}>
-                        <div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500">{group}</p><span className="text-[10px] text-gray-600">{rows.length}</span></div>
-                        <div className="space-y-2.5">
+                        <div className="mb-2 flex items-center justify-between"><p className="pt5-eyebrow" style={group === 'Completed' ? { color: '#A89A8C' } : undefined}>{group === 'Schedule' ? "Today's schedule" : group}</p><span className="text-[10px] text-gray-600">{rows.length}</span></div>
+                        <div className={group === 'Schedule' ? 'pt5-timeline-list space-y-2.5' : 'space-y-2'}>
                           {rows.map((row) => {
                             const color = getMedicationColor(row.medication);
                             const isDone = row.status === 'done';
                             const isSkipped = row.status === 'skipped';
                             const isOverdue = row.status === 'overdue';
                             return (
-                              <div key={`${row.medication}-${row.status}`} className={`rounded-2xl border p-3.5 transition-all ${isOverdue ? 'border-rose-400/25 bg-rose-500/[0.07]' : isDone ? 'border-emerald-400/15 bg-emerald-500/[0.05]' : isSkipped ? 'border-white/[0.05] bg-white/[0.025] opacity-70' : 'border-white/[0.07] bg-black/15'}`}>
+                              <div key={`${row.medication}-${row.status}`} style={{ '--pt5-med-color': color }} className={`pt5-dose-row rounded-2xl border p-3.5 transition-all ${isOverdue ? 'pt5-dose-row--overdue border-rose-400/25 bg-rose-500/[0.07]' : isDone ? 'pt5-dose-row--done border-emerald-400/15 bg-emerald-500/[0.05]' : isSkipped ? 'pt5-dose-row--skipped border-white/[0.05] bg-white/[0.025] opacity-70' : 'border-white/[0.07] bg-black/15'}`}>
                                 <div className="flex items-center gap-3">
                                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}1f` }}>
                                     {isDone ? <CheckCircle className="h-5 w-5 text-emerald-400" /> : isSkipped ? <X className="h-5 w-5 text-gray-500" /> : <Syringe className="h-5 w-5" style={{ color }} />}
@@ -6106,9 +6287,9 @@ const wipeAllData = () => {
                                     <p className="mt-0.5 text-xs font-medium text-gray-300">{formatTodayDose(row)}</p>
                                     <p className="mt-0.5 text-[11px] text-gray-500">{isDone ? `Taken ${formatDoseTime(row.entry?.time)}` : isSkipped ? 'Skipped today' : isOverdue ? `${row.overdueDays} day${row.overdueDays === 1 ? '' : 's'} late` : formatDoseTime(row.preferredTime)}</p>
                                   </div>
-                                  {isDone ? <button type="button" onClick={() => openTodayDoseForm(row)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Edit</button> : isSkipped ? <button type="button" onClick={() => setTodayDoseAction(row, null)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Restore</button> : <button type="button" onClick={() => markTodayDoseTaken(row)} className="shrink-0 rounded-xl bg-accent px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-[0_5px_20px_rgba(45,212,191,.2)]">Taken</button>}
+                                  {isDone ? <button type="button" onClick={() => openTodayDoseForm(row)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Edit</button> : isSkipped ? <button type="button" onClick={() => setTodayDoseAction(row, null)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Restore</button> : <button type="button" onClick={() => markTodayDoseTaken(row)} className="pt5-taken-btn shrink-0 rounded-xl bg-accent px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-[0_5px_20px_rgba(255,92,31,.45)]">Taken</button>}
                                 </div>
-                                {!isDone && !isSkipped && <div className="mt-2.5 flex items-center gap-2 pl-[52px]"><button type="button" onClick={() => setTodayDoseAction(row, 'later')} className="text-[11px] font-medium text-violet-300 hover:text-violet-200">Take 1h later</button><span className="text-gray-700">•</span><button type="button" onClick={() => setTodayDoseAction(row, 'skipped')} className="text-[11px] font-medium text-gray-500 hover:text-gray-300">Skip today</button><span className="text-gray-700">•</span><button type="button" onClick={() => openTodayDoseForm(row)} className="text-[11px] font-medium text-gray-500 hover:text-gold-400">Details</button></div>}
+                                {!isDone && !isSkipped && <div className="mt-2.5 flex items-center gap-2"><button type="button" onClick={() => setTodayDoseAction(row, 'later')} className="text-[11px] font-medium text-violet-300 hover:text-violet-200">Take 1h later</button><span className="text-gray-700">•</span><button type="button" onClick={() => setTodayDoseAction(row, 'skipped')} className="text-[11px] font-medium text-gray-500 hover:text-gray-300">Skip today</button><span className="text-gray-700">•</span><button type="button" onClick={() => openTodayDoseForm(row)} className="text-[11px] font-medium text-gray-500 hover:text-gold-400">Details</button></div>}
                               </div>
                             );
                           })}
@@ -6408,7 +6589,7 @@ const wipeAllData = () => {
                           yAxisId="weight" 
                           type="monotone" 
                           dataKey="weightTrend" 
-                          stroke="#5EEAD4"
+                          stroke="#FF5C1F"
                           strokeWidth={4.5}
                           dot={false} 
                           connectNulls={false}
@@ -7816,21 +7997,6 @@ const wipeAllData = () => {
               </div>
             </div>
 
-            <section className="weight-snapshot-grid grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="weight-stat weight-stat--primary">
-                <span>Current</span><strong>{stats.current || '—'}</strong><small>lb</small>
-              </div>
-              <div className="weight-stat">
-                <span>7-day trend</span><strong>{latestTrend ? latestTrend.weightTrend.toFixed(1) : '—'}</strong><small>lb</small>
-              </div>
-              <div className="weight-stat">
-                <span>This week</span><strong className={trendWeekChange != null && trendWeekChange < 0 ? 'text-emerald-300' : trendWeekChange > 0 ? 'text-rose-300' : ''}>{formatDelta(trendWeekChange)}</strong><small>lb</small>
-              </div>
-              <div className="weight-stat">
-                <span>30 days</span><strong className={thirtyDayChange != null && thirtyDayChange < 0 ? 'text-emerald-300' : thirtyDayChange > 0 ? 'text-rose-300' : ''}>{formatDelta(thirtyDayChange)}</strong><small>lb</small>
-              </div>
-            </section>
-
             {weightEntries.length > 0 ? (
               <section className="weight-chart-panel ui-hero-panel overflow-hidden">
                 <div className="ui-hero-panel__wash" aria-hidden />
@@ -7840,7 +8006,7 @@ const wipeAllData = () => {
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent/80">Primary trend</div>
                       <h3 className="mt-1 text-base font-semibold text-white">Seven-day average</h3>
-                      <p className="mt-0.5 text-xs text-gray-400">Mint shows direction. Daily readings stay quiet in gray.</p>
+                      <p className="mt-0.5 text-xs text-gray-400">Ember shows direction. Daily readings stay quiet in gray.</p>
                     </div>
                     <div className="ui-segmented !rounded-2xl !border-white/[0.08]">
                       {[4, 8, 12, 26, 0].map((weeks) => (
@@ -7856,8 +8022,8 @@ const wipeAllData = () => {
                     <ComposedChart data={chartData} margin={{ top: 10, right: 12, left: 22, bottom: 8 }}>
                       <defs>
                         <linearGradient id="weightPageTrendFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#5EEAD4" stopOpacity={0.18} />
-                          <stop offset="100%" stopColor="#5EEAD4" stopOpacity={0} />
+                          <stop offset="0%" stopColor="#FF5C1F" stopOpacity={0.18} />
+                          <stop offset="100%" stopColor="#FF5C1F" stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid vertical={false} stroke="rgba(148,163,184,.16)" />
@@ -7870,7 +8036,7 @@ const wipeAllData = () => {
                       }} />
                       {weightGraphMode !== 'actual' && <Area type="monotone" dataKey="weightTrend" fill="url(#weightPageTrendFill)" stroke="none" connectNulls={false} />}
                       {weightGraphMode !== 'trend' && <Line type="monotone" dataKey="weight" stroke="#94A3B8" strokeOpacity={0.55} strokeWidth={1.25} dot={{ r: 1.25, fill: '#94A3B8', strokeWidth: 0 }} activeDot={{ r: 3, fill: '#0F172A', stroke: '#CBD5E1', strokeWidth: 1.5 }} connectNulls={false} name="Reading" />}
-                      {weightGraphMode !== 'actual' && <Line type="monotone" dataKey="weightTrend" stroke="#5EEAD4" strokeWidth={4.5} dot={false} activeDot={{ r: 4, fill: '#071612', stroke: '#99F6E4', strokeWidth: 2 }} connectNulls={false} name="7-day trend" />}
+                      {weightGraphMode !== 'actual' && <Line type="monotone" dataKey="weightTrend" stroke="#FF5C1F" strokeWidth={4.5} dot={false} activeDot={{ r: 4, fill: '#1A0E06', stroke: '#FFB020', strokeWidth: 2 }} connectNulls={false} name="7-day trend" />}
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>
@@ -7884,6 +8050,21 @@ const wipeAllData = () => {
             ) : (
               <section className="ui-card p-8 text-center"><Scale className="mx-auto h-10 w-10 text-accent" /><h3 className="mt-3 font-semibold text-white">Log your first weight</h3><p className="mt-1 text-sm text-gray-400">Your seven-day trend will build as readings are added.</p><button type="button" onClick={() => setShowAddForm(true)} className="ui-btn-primary mt-4">Add weight</button></section>
             )}
+
+            <section className="weight-snapshot-grid grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="weight-stat weight-stat--primary">
+                <span>Current</span><strong>{stats.current || '—'}</strong><small>lb</small>
+              </div>
+              <div className="weight-stat">
+                <span>7-day trend</span><strong>{latestTrend ? latestTrend.weightTrend.toFixed(1) : '—'}</strong><small>lb</small>
+              </div>
+              <div className="weight-stat">
+                <span>This week</span><strong className={trendWeekChange != null && trendWeekChange < 0 ? 'text-emerald-300' : trendWeekChange > 0 ? 'text-rose-300' : ''}>{formatDelta(trendWeekChange)}</strong><small>lb</small>
+              </div>
+              <div className="weight-stat">
+                <span>30 days</span><strong className={thirtyDayChange != null && thirtyDayChange < 0 ? 'text-emerald-300' : thirtyDayChange > 0 ? 'text-rose-300' : ''}>{formatDelta(thirtyDayChange)}</strong><small>lb</small>
+              </div>
+            </section>
 
             {showAddForm && (
               <section className="ui-card p-4">
@@ -8586,7 +8767,7 @@ const wipeAllData = () => {
                       const color = getMedicationColor(medName);
                       const expanded = expandedInjectionMed === medName;
                       return (
-                        <section key={medName} className="border-b border-white/[0.06] last:border-0">
+                        <section key={medName} className="border-b border-white/[0.06] last:border-0" style={{ borderLeft: `3px solid ${color}` }}>
                           <button type="button" onClick={() => setExpandedInjectionMed(expanded ? null : medName)} className="w-full px-4 py-3.5 flex items-center gap-3 text-left hover:bg-white/[0.025] active:bg-white/[0.04] transition-colors">
                             <div className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${color}18`, color }}><Syringe className="h-4.5 w-4.5" /></div>
                             <div className="min-w-0 flex-1">
@@ -9813,15 +9994,15 @@ const wipeAllData = () => {
                     <h3 className="text-white font-medium mb-3">Your protocols</h3>
                     <div className="space-y-2">
                       {schedules.map(schedule => (
-                        <div key={schedule.id} className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${schedule.paused ? 'border-white/[0.05] bg-slate-800/35 opacity-70' : 'border-white/[0.06] bg-slate-700/40'}`}>
+                        <div key={schedule.id} style={{ '--pt5-med-color': getMedicationColor(schedule.medication) }} className={`pt5-protocol-row flex items-center justify-between gap-3 rounded-xl border p-3 ${schedule.paused ? 'pt5-protocol-row--paused border-white/[0.05] bg-slate-800/35 opacity-70' : 'border-white/[0.06] bg-slate-700/40'}`}>
                           <button type="button" onClick={() => openProtocolEditor(schedule.medication)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                             <div className="p-2 rounded-lg" style={{ backgroundColor: `${getMedicationColor(schedule.medication)}20` }}>
                               <Syringe className="h-4 w-4" style={{ color: getMedicationColor(schedule.medication) }} />
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-2"><span className="truncate text-sm font-medium text-white">{schedule.medication}</span>{schedule.paused && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[9px] font-medium text-amber-300">Paused</span>}</div>
+                              <div className="pt5-protocol-dose mt-0.5">{formatProtocolDose(schedule)}</div>
                               <div className="mt-0.5 text-xs text-gray-400">
-                                <span className="font-medium text-gray-200">{formatProtocolDose(schedule)}</span><span className="text-gray-600"> · </span>
                                 {schedule.scheduleType === 'specific_days' && schedule.specificDays?.length > 0 
                                   ? `${schedule.specificDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}`
                                   : `Every ${schedule.frequencyDays} days`}
@@ -10429,6 +10610,61 @@ const wipeAllData = () => {
                           <h4 className="font-medium text-white">Apple Health &amp; iPhone</h4>
                           <p className="mt-1 text-xs leading-relaxed text-gray-400">Import body-weight history without replacing your PepTalk data. Choose how PepTalk reduces multiple same-day readings to one clean graph point.</p>
                         </div>
+                      </div>
+
+                      {/* Live HealthKit sync — native iPhone app only (read-only) */}
+                      <div className="mt-4 rounded-xl border border-[#FF5C1F]/25 bg-[#FF5C1F]/[0.06] p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="rounded-xl bg-[#FF5C1F]/15 p-2"><HeartPulse className="h-5 w-5 text-[#FF5C1F]" /></div>
+                          <div className="min-w-0 flex-1">
+                            <h5 className="font-medium text-white">Live Apple Health sync</h5>
+                            <p className="mt-1 text-xs leading-relaxed text-gray-400">Connect once and PepTalk pulls your latest weight, height and sleep straight from Apple Health — no export file needed. Works in the PepTalk iPhone app.</p>
+                          </div>
+                          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${healthKitRecord.status === 'connected' ? 'bg-emerald-400/10 text-emerald-300' : 'bg-white/[0.06] text-gray-400'}`}>
+                            {healthKitRecord.status === 'connected' ? 'Connected' : 'Not connected'}
+                          </span>
+                        </div>
+                        {!healthKitAvailability.checked && (
+                          <p className="mt-3 text-[11px] text-gray-500">Checking if live sync is available on this device…</p>
+                        )}
+                        {healthKitAvailability.checked && !healthKitAvailability.available && (
+                          <p className="mt-3 text-[11px] leading-relaxed text-gray-400">Live sync needs the PepTalk iPhone app — this web preview cannot reach Apple Health. The file importer below still works.</p>
+                        )}
+                        {healthKitAvailability.checked && healthKitAvailability.available && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {healthKitRecord.status !== 'connected' ? (
+                              <button type="button" disabled={healthKitBusy} onClick={handleHealthKitConnect} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#FF5C1F] px-4 text-sm font-semibold text-white hover:bg-[#FF7A45] disabled:opacity-50">
+                                <HeartPulse className="h-4 w-4" /> {healthKitBusy ? 'Connecting…' : 'Connect Apple Health'}
+                              </button>
+                            ) : (
+                              <>
+                                <button type="button" disabled={healthKitBusy} onClick={async () => { const svc = await import('./lib/healthKitSync'); await runHealthKitSync(svc); }} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#FF5C1F] px-4 text-sm font-semibold text-white hover:bg-[#FF7A45] disabled:opacity-50">
+                                  <RefreshCw className="h-4 w-4" /> {healthKitBusy ? 'Syncing…' : 'Sync now'}
+                                </button>
+                                <button type="button" disabled={healthKitBusy} onClick={handleHealthKitDisconnect} className="flex min-h-11 items-center justify-center rounded-xl border border-white/10 px-4 text-sm font-medium text-gray-300 hover:text-white disabled:opacity-50">Disconnect</button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {healthKitError && (
+                          <p className="mt-3 text-[11px] leading-relaxed text-rose-300">{healthKitError}</p>
+                        )}
+                        {healthKitRecord.lastSyncAt && (
+                          <div className="mt-3 rounded-xl bg-black/10 p-3 text-[11px] leading-relaxed text-gray-400">
+                            <div><span className="font-medium text-gray-300">Last sync:</span> {new Date(healthKitRecord.lastSyncAt).toLocaleString()}</div>
+                            {healthKitRecord.lastSummary && (
+                              <div className="mt-1">
+                                +{healthKitRecord.lastSummary.weightsAdded} weight {healthKitRecord.lastSummary.weightsAdded === 1 ? 'day' : 'days'}
+                                {` · +${healthKitRecord.lastSummary.sleepAdded} ${healthKitRecord.lastSummary.sleepAdded === 1 ? 'night' : 'nights'} of sleep`}
+                                {healthKitRecord.lastSummary.restingHeartRate != null && ` · resting HR ${healthKitRecord.lastSummary.restingHeartRate} bpm`}
+                                {healthKitRecord.lastSummary.stepsToday > 0 && ` · ${healthKitRecord.lastSummary.stepsToday.toLocaleString()} steps today`}
+                                {healthKitRecord.lastSummary.workoutsLast30 > 0 && ` · ${healthKitRecord.lastSummary.workoutsLast30} workouts (30d)`}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <p className="mt-3 text-[11px] leading-relaxed text-gray-400"><span className="font-medium text-gray-300">What it reads:</span> weight, height, sleep, heart rate, resting heart rate, steps, active energy, workouts — read-only. Waist is not exposed to apps, so keep logging it by hand.</p>
+                        <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-gray-500"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FF5C1F]" /> Health data is read only for tracking inside PepTalk. It is never sold or shared.</p>
                       </div>
                       <label className="mt-4 block"><span className="mb-1.5 block text-xs font-medium text-gray-400">Daily reading rule</span><select value={appleWeightDailyStrategy} onChange={(event) => { setAppleWeightDailyStrategy(event.target.value); saveData('health-apple-weight-strategy', event.target.value); }} className="w-full rounded-xl border border-white/[0.06] bg-slate-700 px-3 py-3 text-white"><option value="morning">First morning reading</option><option value="latest">Latest reading of the day</option><option value="lowest">Lowest reading of the day</option><option value="average">Daily average</option></select></label>
                       <label className="mt-4 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-400">

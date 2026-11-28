@@ -7,37 +7,38 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
       },
       colors: {
         surface: {
-          800: 'rgba(20, 20, 28, 0.8)',
-          900: 'rgba(10, 10, 15, 0.9)',
-          glass: 'rgba(20, 20, 28, 0.5)',
+          800: 'rgba(29, 23, 18, 0.9)',
+          900: 'rgba(16, 13, 11, 0.95)',
+          glass: 'rgba(29, 23, 18, 0.6)',
         },
         accent: {
-          DEFAULT: '#5EEAD4',
-          light: '#99F6E4',
-          dark: '#14B8A6',
-          muted: 'rgba(94, 234, 212, 0.15)',
+          DEFAULT: '#FF5C1F',
+          light: '#FF8A5C',
+          dark: '#E8490F',
+          muted: 'rgba(255, 92, 31, 0.14)',
         },
         gold: {
-          400: '#5EEAD4',
-          500: '#5EEAD4',
-          600: '#14B8A6',
+          400: '#FFB020',
+          500: '#FFB020',
+          600: '#F59E0B',
         },
-        success: '#22C55E',
+        success: '#34D399',
       },
       borderRadius: {
-        '2xl': '1rem',
-        '3xl': '1.25rem',
+        '2xl': '1.125rem',
+        '3xl': '1.375rem',
       },
       boxShadow: {
-        'glass': '0 8px 32px rgba(0, 0, 0, 0.3)',
-        'card': '0 4px 24px -4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(94, 234, 212, 0.24)',
-        'card-hover': '0 12px 40px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(94, 234, 212, 0.36)',
-        'gold': '0 0 20px rgba(94, 234, 212, 0.15)',
-        'gold-glow': '0 4px 24px -4px rgba(94, 234, 212, 0.28)',
+        'glass': '0 8px 32px rgba(0, 0, 0, 0.35)',
+        'card': '0 4px 24px -4px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 240, 220, 0.07)',
+        'card-hover': '0 12px 40px -8px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 92, 31, 0.3)',
+        'gold': '0 0 20px rgba(255, 92, 31, 0.18)',
+        'gold-glow': '0 4px 24px -4px rgba(255, 92, 31, 0.3)',
       },
       backdropBlur: {
         xs: '2px',

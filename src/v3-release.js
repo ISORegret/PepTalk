@@ -2,7 +2,7 @@
  * Presentation only. No stored health/protocol data is modified.
  */
 const rText=n=>String(n?.textContent||'').replace(/\s+/g,' ').trim();
-const RELEASE='3.0.0';
+const RELEASE='5.0.0';
 document.documentElement.dataset.peptalkVersion=RELEASE;
 const META={
   Profile:['Account & backup','Cloud, profile and preferences'],
@@ -42,7 +42,7 @@ function rHelp(){
   const active=Array.from(document.querySelectorAll('.more-menu-item')).find(b=>b.classList.contains('menu-3d-item-active'));if(!active||!/help/i.test(rText(active)))return;
   const scope=document.querySelector('.app-frame')||document.querySelector('.app-shell');if(!scope||scope.querySelector('.pt-v3-release-card'))return;
   const candidates=Array.from(scope.querySelectorAll('.ui-card,.ui-hero-panel'));const anchor=candidates.find(c=>/help|about|version|support/i.test(rText(c)))||candidates[candidates.length-1];if(!anchor)return;
-  const card=document.createElement('section');card.className='pt-v3-release-card';card.innerHTML=`<div class="pt-v3-release-kicker">CHANGELOG</div><div class="pt-v3-release-title">PepTalk 3.0</div><div class="pt-v3-release-copy">A focused rebuild around protocols, dose history, weight, inventory and analysis.</div><ul class="pt-v3-release-list"><li>Today command center and simplified navigation</li><li>Weight-first progress view and single Stack Response in Insights</li><li>Rebuilt protocol, history, inventory and agenda-first calendar surfaces</li><li>Draw-unit ↔ mg equivalent shown from stored vial concentration</li><li>Cleaner More menu, backup status, release notes and reduced legacy clutter</li><li>Mint-first visual system, stronger contrast and calmer motion</li></ul><span class="pt-v3-release-badge">Version ${RELEASE}</span>`;anchor.insertAdjacentElement('afterend',card);
+  const card=document.createElement('section');card.className='pt-v3-release-card';card.innerHTML=`<div class="pt-v3-release-kicker">CHANGELOG</div><div class="pt-v3-release-title">PepTalk 5.0</div><div class="pt-v3-release-copy">A full redesign — warm ember system, next-dose countdown, timeline schedule, chart-first Progress.</div><ul class="pt-v3-release-list"><li>Next-dose countdown hero with a weight snapshot strip</li><li>One chronological dose timeline; chart-first Progress view</li><li>Protocol rows with big doses and a status rail; history with med-color rails</li><li>Flat header bar and full-width dock navigation</li><li>Draw-unit ↔ mg equivalent shown from stored vial concentration</li></ul><span class="pt-v3-release-badge">Version ${RELEASE}</span>`;anchor.insertAdjacentElement('afterend',card);
 }
 function rHideLegacy(){
   const banned=['Fasting Window Tracker','Goals & peptides','Journal Entries'];

@@ -87,7 +87,45 @@ The app uses **Local Notifications**. On iOS:
 
 ---
 
-## 8. If you develop on Windows
+## 8. Apple Health (HealthKit) live sync
+
+PepTalk reads weight, height, sleep, heart rate, resting heart rate, steps,
+active energy and workouts from Apple Health — **read-only, it never writes
+anything to HealthKit**. The plugin (`@capgo/capacitor-health`) is already in
+`package.json`; `npm run build:ios` / `npx cap sync ios` wires its native code
+in automatically. One manual step remains in Xcode, after `npx cap add ios`:
+
+1. Open the project in Xcode (`npx cap open ios`).
+2. Select the **PepTalk** target → **Signing & Capabilities** → **+ Capability**
+   → add **HealthKit**.
+3. Add this key to `ios/App/App/Info.plist` (no update/write key — PepTalk
+   only reads, so `NSHealthUpdateUsageDescription` is intentionally absent):
+
+```xml
+<key>NSHealthShareUsageDescription</key>
+<string>PepTalk reads your weight, height, sleep, heart rate, steps and workouts from Apple Health so your tracking stays up to date without manual entry. Your health data is only used inside the app and is never sold or shared.</string>
+```
+
+4. Build and run on a **real iPhone** (the iOS Simulator has no Health data
+   to sync). First launch: open **More → Tools → Data → Live Apple Health
+   sync**, tap **Connect Apple Health**, and approve the types in the iOS
+   permission sheet.
+5. Waist circumference cannot sync: HealthKit has the type, but the plugin
+   does not expose it — waist stays a manual entry in PepTalk.
+
+Notes:
+
+- A free Apple ID team works for development builds on your own iPhone.
+  TestFlight / App Store submission needs the paid Apple Developer Program.
+- If Apple Health permission is denied, turn it back on in
+  **iPhone Settings → PepTalk → Health**, or in the Health app under Sharing.
+- In the web preview, the sync card shows "Not available on web" and the
+  file importer (export.xml / CSV) is the fallback — a web page cannot
+  reach HealthKit by design.
+
+---
+
+## 9. If you develop on Windows
 
 - You **cannot** run `npx cap add ios` or build the iOS app on Windows.
 - Options:
