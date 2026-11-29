@@ -19,6 +19,10 @@
  *     different value.
  *   - Sleep -> `health-sleep-entries` (one entry per night: bed time,
  *     wake time, hours asleep, deduped by date).
+ *   - Body fat % -> `health-measurements` (type 'Body Fat %', one entry
+ *     per calendar day, latest reading wins, deduped against existing
+ *     days). HealthKit stores body fat as a fraction (0–1); it is
+ *     converted to percent here.
  * Heart rate, resting heart rate, steps, active energy and workouts are
  * read and reported in the sync summary, but PepTalk has no data model
  * for them yet, so they are not stored as entries.
@@ -39,6 +43,7 @@ export const HEALTHKIT_READ_TYPES = [
   'steps',
   'calories',
   'workouts',
+  'bodyFat',
 ];
 
 /** Device-local sync status. Not part of cloud backup (permissions are per-device). */
@@ -234,19 +239,21 @@ async function readSamplesSafe(Health, dataType, startDate, endDate, limit = 500
 
 /**
  * Pulls the last 90 days from HealthKit and merges them into PepTalk's
- * existing arrays. Nothing is overwritten: weight and sleep are deduped
- * by calendar day, so re-running a sync never creates duplicates.
+ * existing arrays. Nothing is overwritten: weight, sleep and body fat are
+ * deduped by calendar day, so re-running a sync never creates duplicates.
  *
  * @param {Object} input
  * @param {Array}  input.weightEntries   current `health-weight-entries`
  * @param {Array}  input.sleepEntries    current `health-sleep-entries`
+ * @param {Array}  input.measurementEntries current `health-measurements`
  * @param {Object} input.userProfile     current profile ({ height in inches, ... })
  * @param {string} input.dailyStrategy   'morning' | 'latest' | 'lowest' | 'average'
- * @returns {Promise<{ weightEntries, sleepEntries, profilePatch, summary }>}
+ * @returns {Promise<{ weightEntries, sleepEntries, measurementEntries, profilePatch, summary }>}
  */
 export async function syncHealthKitData({
   weightEntries = [],
   sleepEntries = [],
+  measurementEntries = [],
   userProfile = {},
   dailyStrategy = 'morning',
 }) {
@@ -259,7 +266,7 @@ export async function syncHealthKitData({
   const start30ISO = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const start24ISO = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
 
-  const [weightRes, heightRes, sleepRes, rhrRes, hrRes, stepsRes, calRes, workoutsRes] =
+  const [weightRes, heightRes, sleepRes, rhrRes, hrRes, stepsRes, calRes, bodyFatRes, workoutsRes] =
     await Promise.all([
       readSamplesSafe(Health, 'weight', start90ISO, endISO, 1000),
       readSamplesSafe(Health, 'height', start90ISO, endISO, 50),
@@ -268,6 +275,7 @@ export async function syncHealthKitData({
       readSamplesSafe(Health, 'heartRate', start24ISO, endISO, 100),
       readSamplesSafe(Health, 'steps', start24ISO, endISO, 500),
       readSamplesSafe(Health, 'calories', start24ISO, endISO, 500),
+      readSamplesSafe(Health, 'bodyFat', start90ISO, endISO, 500),
       (async () => {
         try {
           const result = await Health.queryWorkouts({ startDate: start30ISO, endDate: endISO, limit: 100 });
@@ -286,6 +294,7 @@ export async function syncHealthKitData({
   if (hrRes.error) errors.heartRate = hrRes.error;
   if (stepsRes.error) errors.steps = stepsRes.error;
   if (calRes.error) errors.calories = calRes.error;
+  if (bodyFatRes.error) errors.bodyFat = bodyFatRes.error;
   if (workoutsRes.error) errors.workouts = workoutsRes.error;
 
   /* ---- Weight: one entry per day, deduped against existing days ---- */
@@ -372,6 +381,43 @@ export async function syncHealthKitData({
     (a, b) => String(b.date).localeCompare(String(a.date)) || (b.id || 0) - (a.id || 0),
   );
 
+  /* ---- Body fat: one entry per day (latest reading), deduped by day ----
+     HealthKit stores body fat as a fraction (0–1); values over 1 are
+     already percent. Stored as a 'Body Fat %' measurement so the Body
+     section and Progress charts pick it up like any manual entry. */
+  const existingBodyFatDays = new Set(
+    measurementEntries
+      .filter((e) => e.type === 'Body Fat %')
+      .map((e) => toLocalDay(e.date))
+      .filter(Boolean),
+  );
+  const bodyFatByDay = new Map();
+  bodyFatRes.samples.forEach((s) => {
+    const day = toLocalDay(s.startDate);
+    const raw = Number(s.value);
+    if (!day || !Number.isFinite(raw) || raw <= 0) return;
+    const pct = round1(raw <= 1 ? raw * 100 : raw);
+    if (pct <= 0 || pct >= 100) return;
+    if (!bodyFatByDay.has(day) || String(s.startDate) > String(bodyFatByDay.get(day).at)) {
+      bodyFatByDay.set(day, { at: s.startDate, pct });
+    }
+  });
+  const newBodyFat = [];
+  [...bodyFatByDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .forEach(([day, reading]) => {
+      if (existingBodyFatDays.has(day)) return;
+      newBodyFat.push({
+        id: baseId + 2000 + newBodyFat.length,
+        type: 'Body Fat %',
+        value: reading.pct,
+        date: day,
+      });
+    });
+  const mergedMeasurements = [...measurementEntries, ...newBodyFat].sort((a, b) =>
+    String(a.date).localeCompare(String(b.date)),
+  );
+
   /* ---- Summary values (read, not stored as entries) ---- */
   const latestSample = (samples) => {
     const sorted = [...samples].sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
@@ -392,6 +438,9 @@ export async function syncHealthKitData({
     weightsSkipped: weightByDay.size - newWeights.length,
     sleepAdded: newSleep.length,
     sleepSkipped: nights.size - newSleep.length,
+    bodyFatAdded: newBodyFat.length,
+    bodyFatSkipped: bodyFatByDay.size - newBodyFat.length,
+    latestBodyFat: newBodyFat.length > 0 ? newBodyFat[newBodyFat.length - 1].value : null,
     heightUpdated: profilePatch ? profilePatch.height : null,
     restingHeartRate: Number.isFinite(latestRhr) ? Math.round(latestRhr) : null,
     heartRate: Number.isFinite(latestHr) ? Math.round(latestHr) : null,
@@ -404,5 +453,5 @@ export async function syncHealthKitData({
     errors: Object.keys(errors).length > 0 ? errors : null,
   };
 
-  return { weightEntries: mergedWeights, sleepEntries: mergedSleep, profilePatch, summary };
+  return { weightEntries: mergedWeights, sleepEntries: mergedSleep, measurementEntries: mergedMeasurements, profilePatch, summary };
 }

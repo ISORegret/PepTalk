@@ -36,35 +36,35 @@ const MAIN_TABS = [
 
 // Comprehensive peptide/medication list with pharmacokinetic data (halfLife in hours; used for level curve & phase labels)
 const MEDICATIONS = [
-  { name: 'Semaglutide', category: 'GLP-1', color: '#10b981', defaultSchedule: 7, halfLife: 168, peakHours: 48, effectDuration: 168 },
-  { name: 'Rybelsus (Oral Semaglutide)', category: 'GLP-1', color: '#10b981', defaultSchedule: 1, halfLife: 168, peakHours: 4, effectDuration: 24 },
-  { name: 'Tirzepatide', category: 'GLP-1/GIP', color: '#14b8a6', defaultSchedule: 7, halfLife: 120, peakHours: 48, effectDuration: 168 },
-  { name: 'Liraglutide', category: 'GLP-1', color: '#059669', defaultSchedule: 1, halfLife: 13, peakHours: 12, effectDuration: 24 },
-  { name: 'Dulaglutide', category: 'GLP-1', color: '#0d9488', defaultSchedule: 7, halfLife: 120, peakHours: 48, effectDuration: 168 },
-  { name: '5-Amino-1MQ', category: 'Other', color: '#e99173', defaultSchedule: 1, halfLife: 7, peakHours: 2, effectDuration: 24 },
-  { name: 'Cagrilintide', category: 'Other', color: '#ec8f72', defaultSchedule: 3.5, halfLife: 168, peakHours: 24, effectDuration: 168 },
-  { name: 'Tesamorelin / Ipamorelin', category: 'Peptide', color: '#f08f70', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.25, effectDuration: 4, blendComponents: ['Tesamorelin', 'Ipamorelin'], vialComposition: { Tesamorelin: 10, Ipamorelin: 3 } },
-  { name: 'NAD+', category: 'Other', color: '#e99173', defaultSchedule: 2, halfLife: 0.75, peakHours: 0.5, effectDuration: 4 },
+  { name: 'Semaglutide', category: 'GLP-1 & Metabolic', color: '#10b981', defaultSchedule: 7, halfLife: 168, peakHours: 48, effectDuration: 168 },
+  { name: 'Rybelsus (Oral Semaglutide)', category: 'GLP-1 & Metabolic', color: '#10b981', defaultSchedule: 1, halfLife: 168, peakHours: 4, effectDuration: 24 },
+  { name: 'Tirzepatide', category: 'GLP-1 & Metabolic', color: '#14b8a6', defaultSchedule: 7, halfLife: 120, peakHours: 48, effectDuration: 168 },
+  { name: 'Liraglutide', category: 'GLP-1 & Metabolic', color: '#059669', defaultSchedule: 1, halfLife: 13, peakHours: 12, effectDuration: 24 },
+  { name: 'Dulaglutide', category: 'GLP-1 & Metabolic', color: '#0d9488', defaultSchedule: 7, halfLife: 120, peakHours: 48, effectDuration: 168 },
+  { name: '5-Amino-1MQ', category: 'GLP-1 & Metabolic', color: '#e99173', defaultSchedule: 1, halfLife: 7, peakHours: 2, effectDuration: 24 },
+  { name: 'Cagrilintide', category: 'GLP-1 & Metabolic', color: '#ec8f72', defaultSchedule: 3.5, halfLife: 168, peakHours: 24, effectDuration: 168 },
+  { name: 'Tesamorelin / Ipamorelin', category: 'Growth Hormone', color: '#f08f70', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.25, effectDuration: 4, blendComponents: ['Tesamorelin', 'Ipamorelin'], vialComposition: { Tesamorelin: 10, Ipamorelin: 3 } },
+  { name: 'NAD+', category: 'Longevity', color: '#e99173', defaultSchedule: 2, halfLife: 0.75, peakHours: 0.5, effectDuration: 4 },
   // Retatrutide prefilled pen: dial "units" are 10 units = 1 mg (e.g. 50 units = 5 mg), not U-100 insulin syringe volume.
-  { name: 'Retatrutide', category: 'Triple Agonist', color: '#8b5cf6', defaultSchedule: 7, halfLife: 144, peakHours: 48, effectDuration: 168 },
-  { name: 'Testosterone Cypionate', category: 'Hormone', color: '#3b82f6', defaultSchedule: 7, halfLife: 192, peakHours: 48, effectDuration: 168, preConstituted: true, assumedConcentrationMgPerMl: 200 },
-  { name: 'Testosterone Enanthate', category: 'Hormone', color: '#2563eb', defaultSchedule: 7, halfLife: 108, peakHours: 48, effectDuration: 168, preConstituted: true, assumedConcentrationMgPerMl: 200 },
-  { name: 'HCG', category: 'Hormone', color: '#6366f1', defaultSchedule: 3, halfLife: 56, peakHours: 12, effectDuration: 72 },
-  { name: 'BPC-157', category: 'Peptide', color: '#e8b84c', defaultSchedule: 1, halfLife: 4, peakHours: 2, effectDuration: 24 },
-  { name: 'TB-500', category: 'Peptide', color: '#d97706', defaultSchedule: 3, halfLife: 2, peakHours: 2, effectDuration: 72 },
-  { name: 'Ipamorelin', category: 'Peptide', color: '#fbbf24', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 4 },
-  { name: 'CJC-1295', category: 'Peptide', color: '#f97316', defaultSchedule: 1, halfLife: 168, peakHours: 12, effectDuration: 168 },
-  { name: 'Tesamorelin', category: 'Peptide', color: '#ea580c', defaultSchedule: 1, halfLife: 0.35, peakHours: 0.15, effectDuration: 3 },
-  { name: 'Sermorelin', category: 'Peptide', color: '#fb923c', defaultSchedule: 1, halfLife: 0.12, peakHours: 0.5, effectDuration: 1 },
-  { name: 'MK-677', category: 'Peptide', color: '#c2410c', defaultSchedule: 1, halfLife: 24, peakHours: 2, effectDuration: 24 },
-  { name: 'AOD-9604', category: 'Peptide', color: '#ec4899', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 3 },
-  { name: 'MOTS-C', category: 'Peptide', color: '#22c55e', defaultSchedule: 3, halfLife: 4, peakHours: 2, effectDuration: 24 },
-  { name: 'Melanotan II', category: 'Peptide', color: '#db2777', defaultSchedule: 7, halfLife: 33, peakHours: 12, effectDuration: 168 },
-  { name: 'PT-141', category: 'Peptide', color: '#be185d', defaultSchedule: 0, halfLife: 3, peakHours: 1, effectDuration: 8 },
-  { name: 'Enclomiphene (Enclo)', category: 'SERM', color: '#7c3aed', defaultSchedule: 1, halfLife: 10, peakHours: 24, effectDuration: 24 },
+  { name: 'Retatrutide', category: 'GLP-1 & Metabolic', color: '#8b5cf6', defaultSchedule: 7, halfLife: 144, peakHours: 48, effectDuration: 168 },
+  { name: 'Testosterone Cypionate', category: 'Hormones & Support', color: '#3b82f6', defaultSchedule: 7, halfLife: 192, peakHours: 48, effectDuration: 168, preConstituted: true, assumedConcentrationMgPerMl: 200 },
+  { name: 'Testosterone Enanthate', category: 'Hormones & Support', color: '#2563eb', defaultSchedule: 7, halfLife: 108, peakHours: 48, effectDuration: 168, preConstituted: true, assumedConcentrationMgPerMl: 200 },
+  { name: 'HCG', category: 'Hormones & Support', color: '#6366f1', defaultSchedule: 3, halfLife: 56, peakHours: 12, effectDuration: 72 },
+  { name: 'BPC-157', category: 'Healing & Recovery', color: '#e8b84c', defaultSchedule: 1, halfLife: 4, peakHours: 2, effectDuration: 24 },
+  { name: 'TB-500', category: 'Healing & Recovery', color: '#d97706', defaultSchedule: 3, halfLife: 2, peakHours: 2, effectDuration: 72 },
+  { name: 'Ipamorelin', category: 'Growth Hormone', color: '#fbbf24', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 4 },
+  { name: 'CJC-1295', category: 'Growth Hormone', color: '#f97316', defaultSchedule: 1, halfLife: 168, peakHours: 12, effectDuration: 168 },
+  { name: 'Tesamorelin', category: 'Growth Hormone', color: '#ea580c', defaultSchedule: 1, halfLife: 0.35, peakHours: 0.15, effectDuration: 3 },
+  { name: 'Sermorelin', category: 'Growth Hormone', color: '#fb923c', defaultSchedule: 1, halfLife: 0.12, peakHours: 0.5, effectDuration: 1 },
+  { name: 'MK-677', category: 'Growth Hormone', color: '#c2410c', defaultSchedule: 1, halfLife: 24, peakHours: 2, effectDuration: 24 },
+  { name: 'AOD-9604', category: 'GLP-1 & Metabolic', color: '#ec4899', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 3 },
+  { name: 'MOTS-C', category: 'Longevity', color: '#22c55e', defaultSchedule: 3, halfLife: 4, peakHours: 2, effectDuration: 24 },
+  { name: 'Melanotan II', category: 'Sexual & Tanning', color: '#db2777', defaultSchedule: 7, halfLife: 33, peakHours: 12, effectDuration: 168 },
+  { name: 'PT-141', category: 'Sexual & Tanning', color: '#be185d', defaultSchedule: 0, halfLife: 3, peakHours: 1, effectDuration: 8 },
+  { name: 'Enclomiphene (Enclo)', category: 'Hormones & Support', color: '#7c3aed', defaultSchedule: 1, halfLife: 10, peakHours: 24, effectDuration: 24 },
   {
     name: 'KLOW',
-    category: 'Peptide',
+    category: 'Healing & Recovery',
     color: '#0891b2',
     defaultSchedule: 1,
     halfLife: 4,
@@ -74,20 +74,87 @@ const MEDICATIONS = [
     vialComposition: { 'GHK-Cu': 50, 'BPC-157': 10, 'TB-500': 10, KPV: 10 },
     reconstitutionMl: 2,
   },
-  { name: 'Kisspeptin', category: 'Peptide', color: '#a855f7', defaultSchedule: 3, halfLife: 4, peakHours: 2, effectDuration: 24 },
-  { name: 'Gonadorelin', category: 'Peptide', color: '#9333ea', defaultSchedule: 2, halfLife: 0.3, peakHours: 0.5, effectDuration: 4 },
-  { name: 'Tesa/Ipa Blend (5mg/5mg)', category: 'Peptide', color: '#f59e0b', defaultSchedule: 1, halfLife: 2, peakHours: 0.5, effectDuration: 6, blendComponents: ['Tesamorelin', 'Ipamorelin'], vialComposition: { Tesamorelin: 5, Ipamorelin: 5 } },
+  { name: 'Kisspeptin', category: 'Sexual & Tanning', color: '#a855f7', defaultSchedule: 3, halfLife: 4, peakHours: 2, effectDuration: 24 },
+  { name: 'Gonadorelin', category: 'Hormones & Support', color: '#9333ea', defaultSchedule: 2, halfLife: 0.3, peakHours: 0.5, effectDuration: 4 },
+  { name: 'Tesa/Ipa Blend (5mg/5mg)', category: 'Growth Hormone', color: '#f59e0b', defaultSchedule: 1, halfLife: 2, peakHours: 0.5, effectDuration: 6, blendComponents: ['Tesamorelin', 'Ipamorelin'], vialComposition: { Tesamorelin: 5, Ipamorelin: 5 } },
   // Premixed CJC-1295 without DAC + Ipamorelin (vial total mg = sum of both; e.g. 10+10 mg + 2 mL BAC → 4 U ≈ ~200 mcg each — Tesamorelin 18 U is a separate vial)
-  { name: 'CJC/Ipa Blend (10mg/10mg)', category: 'Peptide', color: '#ea580c', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 8, blendComponents: ['CJC-1295', 'Ipamorelin'], vialComposition: { 'CJC-1295': 10, Ipamorelin: 10 } },
-  { name: 'Tesa/Ipa/CJC Blend (6mg/3mg/3mg)', category: 'Peptide', color: '#b45309', defaultSchedule: 1, halfLife: 2, peakHours: 0.5, effectDuration: 8, blendComponents: ['Tesamorelin', 'Ipamorelin', 'CJC-1295'], vialComposition: { Tesamorelin: 6, Ipamorelin: 3, 'CJC-1295': 3 } },
-  { name: 'BPC/TB Blend (5mg/5mg)', category: 'Peptide', color: '#ca8a04', defaultSchedule: 3, halfLife: 3, peakHours: 2, effectDuration: 48, blendComponents: ['BPC-157', 'TB-500'], vialComposition: { 'BPC-157': 5, 'TB-500': 5 } },
-  { name: 'Fragment 176-191', category: 'Peptide', color: '#06b6d4', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 12 },
-  { name: 'GHK-Cu', category: 'Peptide', color: '#0ea5e9', defaultSchedule: 1, halfLife: 1, peakHours: 0.5, effectDuration: 24 },
-  { name: 'Semax', category: 'Peptide', color: '#6366f1', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 4 },
-  { name: 'Epithalon', category: 'Peptide', color: '#64748b', defaultSchedule: 7, halfLife: 1, peakHours: 1, effectDuration: 24 },
-  { name: 'BPC-157 (Oral)', category: 'Peptide', color: '#eab308', defaultSchedule: 1, halfLife: 4, peakHours: 2, effectDuration: 24 },
-  { name: 'Anamorelin', category: 'Peptide', color: '#ca8a04', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 8 },
-  { name: 'Other', category: 'Other', color: '#6b7280', defaultSchedule: 7, halfLife: 168, peakHours: 24, effectDuration: 168 }
+  { name: 'CJC/Ipa Blend (10mg/10mg)', category: 'Growth Hormone', color: '#ea580c', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 8, blendComponents: ['CJC-1295', 'Ipamorelin'], vialComposition: { 'CJC-1295': 10, Ipamorelin: 10 } },
+  { name: 'Tesa/Ipa/CJC Blend (6mg/3mg/3mg)', category: 'Growth Hormone', color: '#b45309', defaultSchedule: 1, halfLife: 2, peakHours: 0.5, effectDuration: 8, blendComponents: ['Tesamorelin', 'Ipamorelin', 'CJC-1295'], vialComposition: { Tesamorelin: 6, Ipamorelin: 3, 'CJC-1295': 3 } },
+  { name: 'BPC/TB Blend (5mg/5mg)', category: 'Healing & Recovery', color: '#ca8a04', defaultSchedule: 3, halfLife: 3, peakHours: 2, effectDuration: 48, blendComponents: ['BPC-157', 'TB-500'], vialComposition: { 'BPC-157': 5, 'TB-500': 5 } },
+  { name: 'Fragment 176-191', category: 'Growth Hormone', color: '#06b6d4', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 12 },
+  { name: 'GHK-Cu', category: 'Healing & Recovery', color: '#0ea5e9', defaultSchedule: 1, halfLife: 1, peakHours: 0.5, effectDuration: 24 },
+  { name: 'Semax', category: 'Brain, Sleep & Mood', color: '#6366f1', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 4 },
+  { name: 'Epithalon', category: 'Longevity', color: '#64748b', defaultSchedule: 7, halfLife: 1, peakHours: 1, effectDuration: 24 },
+  { name: 'BPC-157 (Oral)', category: 'Healing & Recovery', color: '#eab308', defaultSchedule: 1, halfLife: 4, peakHours: 2, effectDuration: 24 },
+  { name: 'Anamorelin', category: 'Growth Hormone', color: '#ca8a04', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 8 },
+  { name: 'Other', category: 'Other', color: '#6b7280', defaultSchedule: 7, halfLife: 168, peakHours: 24, effectDuration: 168 },
+  { name: 'Exenatide', category: 'GLP-1 & Metabolic', color: '#10b981', defaultSchedule: 1, halfLife: 2.4, peakHours: 2, effectDuration: 12 },
+  { name: 'KPV', category: 'Healing & Recovery', color: '#e8b84c', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 12 },
+  { name: 'Thymosin Alpha-1', category: 'Healing & Recovery', color: '#a78bfa', defaultSchedule: 3, halfLife: 2, peakHours: 2, effectDuration: 48 },
+  { name: 'GHRP-6', category: 'Growth Hormone', color: '#f97316', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 4 },
+  { name: 'GHRP-2', category: 'Growth Hormone', color: '#fb923c', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 4 },
+  { name: 'Hexarelin', category: 'Growth Hormone', color: '#ea580c', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 4 },
+  { name: 'HGH Somatropin', category: 'Growth Hormone', color: '#f59e0b', defaultSchedule: 1, halfLife: 4, peakHours: 4, effectDuration: 24 },
+  { name: 'SS-31', category: 'Longevity', color: '#22c55e', defaultSchedule: 1, halfLife: 2, peakHours: 1, effectDuration: 12 },
+  { name: 'Thymalin', category: 'Longevity', color: '#64748b', defaultSchedule: 3, halfLife: 2, peakHours: 2, effectDuration: 48 },
+  { name: 'Selank', category: 'Brain, Sleep & Mood', color: '#6366f1', defaultSchedule: 1, halfLife: 0.5, peakHours: 0.5, effectDuration: 4 },
+  { name: 'Dihexa', category: 'Brain, Sleep & Mood', color: '#818cf8', defaultSchedule: 1, halfLife: 6, peakHours: 2, effectDuration: 24 },
+  { name: 'DSIP', category: 'Brain, Sleep & Mood', color: '#38bdf8', defaultSchedule: 1, halfLife: 0.5, peakHours: 1, effectDuration: 8 },
+  { name: 'Cerebrolysin', category: 'Brain, Sleep & Mood', color: '#0ea5e9', defaultSchedule: 1, halfLife: 4, peakHours: 2, effectDuration: 24 },
+  { name: 'Testosterone Propionate', category: 'Hormones & Support', color: '#3b82f6', defaultSchedule: 2, halfLife: 20, peakHours: 24, effectDuration: 48, preConstituted: true, assumedConcentrationMgPerMl: 100 },
+  { name: 'Oxytocin', category: 'Hormones & Support', color: '#ec4899', defaultSchedule: 1, halfLife: 0.1, peakHours: 0.5, effectDuration: 2 },
+  { name: 'DHEA', category: 'Hormones & Support', color: '#8b5cf6', defaultSchedule: 1, halfLife: 12, peakHours: 4, effectDuration: 24 },
+  { name: 'Pregnenolone', category: 'Hormones & Support', color: '#a855f7', defaultSchedule: 1, halfLife: 8, peakHours: 4, effectDuration: 24 },
+  { name: 'Anastrozole', category: 'Hormones & Support', color: '#7c3aed', defaultSchedule: 1, halfLife: 48, peakHours: 4, effectDuration: 24 },
+  { name: 'CJC-1295 With DAC', category: 'Growth Hormone', color: '#f97316', defaultSchedule: 7, halfLife: 192, peakHours: 24, effectDuration: 168 },
+];
+
+// One-tap popular stacks (Space preview, Nov 28). Tapping a stack adds its
+// compounds to the user's stack list — it never creates protocols or doses on
+// its own, and KLOW's mix is NOT a confirmed plan for Ryan.
+const POPULAR_STACKS = [
+  { id: 'wolverine', name: 'Wolverine Stack', tagline: 'Healing & recovery', compounds: ['BPC-157', 'TB-500'] },
+  { id: 'glow', name: 'Glow Stack', tagline: 'Skin, hair & recovery', compounds: ['GHK-Cu', 'BPC-157', 'TB-500'] },
+  { id: 'klow', name: 'KLOW', tagline: 'Glow + KPV · skin, gut & full recovery', compounds: ['GHK-Cu', 'BPC-157', 'TB-500', 'KPV'] },
+  { id: 'gh-pulse', name: 'GH Pulse Stack', tagline: 'Growth hormone pulse · sleep & recovery', compounds: ['CJC-1295', 'Ipamorelin'] },
+  { id: 'longevity', name: 'Longevity Stack', tagline: 'Mitochondria & healthy aging', compounds: ['MOTS-C', 'Epithalon', 'NAD+'] },
+];
+
+// Site rotation (Space preview, Nov 28): 12 canonical sites in Front/Back pools.
+// Legacy site names from older entries map onto these at read time — storage
+// is never rewritten.
+const ROTATION_SITES = [
+  { name: 'Deltoid (Left)', pool: 'front', route: 'SubQ' },
+  { name: 'Deltoid (Right)', pool: 'front', route: 'SubQ' },
+  { name: 'Abdomen upper (Left)', pool: 'front', route: 'SubQ' },
+  { name: 'Abdomen upper (Right)', pool: 'front', route: 'SubQ' },
+  { name: 'Abdomen lower (Left)', pool: 'front', route: 'SubQ' },
+  { name: 'Abdomen lower (Right)', pool: 'front', route: 'SubQ' },
+  { name: 'Thigh (Left)', pool: 'front', route: 'SubQ' },
+  { name: 'Thigh (Right)', pool: 'front', route: 'SubQ' },
+  { name: 'Flank (Left)', pool: 'back', route: 'SubQ' },
+  { name: 'Flank (Right)', pool: 'back', route: 'SubQ' },
+  { name: 'Glute (Left)', pool: 'back', route: 'IM' },
+  { name: 'Glute (Right)', pool: 'back', route: 'IM' },
+];
+const LEGACY_SITE_MAP = {
+  'Stomach': 'Abdomen upper (Left)',
+  'Abdomen': 'Abdomen upper (Left)',
+  'Belly (Left)': 'Abdomen lower (Left)',
+  'Belly (Right)': 'Abdomen lower (Right)',
+  'Love Handles (Left)': 'Flank (Left)',
+  'Love Handles (Right)': 'Flank (Right)',
+  'Arm (Left)': 'Deltoid (Left)',
+  'Arm (Right)': 'Deltoid (Right)',
+  'Upper Arm': 'Deltoid (Left)',
+};
+
+// Fuel quick-add presets (Space preview, Nov 28): one tap logs the meal.
+const FUEL_QUICK_ADDS = [
+  { id: 'shake', label: '+ Shake · 30 g', meal: { label: 'Protein shake', calories: 160, protein: 30, carbs: 8, fat: 3, hydrationOz: 0 } },
+  { id: 'chicken', label: '+ Chicken meal · 42 g', meal: { label: 'Chicken meal', calories: 520, protein: 42, carbs: 20, fat: 22, hydrationOz: 0 } },
+  { id: 'yogurt', label: '+ Greek yogurt · 17 g', meal: { label: 'Greek yogurt', calories: 100, protein: 17, carbs: 6, fat: 0, hydrationOz: 0 } },
+  { id: 'water', label: '+ Glass of water', meal: { label: 'Glass of water', calories: 0, protein: 0, carbs: 0, fat: 0, hydrationOz: 8 } },
 ];
 
 // User-confirmed Regimen history from the Aug 27, 2026 screenshots. This is merged once and
@@ -1310,11 +1377,34 @@ const PHASE_TIMELINES = {
     ]
   }
 };
+// Library categories (PepTalk v5 preview) alias to the phase/effect profiles
+// they behave like. PHASE_TIMELINES / EFFECT_PROFILES are keyed by the old
+// category names; these aliases keep "What's next" and Insights working
+// for every compound in the new 7-category library.
+Object.assign(PHASE_TIMELINES, {
+  'GLP-1 & Metabolic': PHASE_TIMELINES['GLP-1'],
+  'Healing & Recovery': PHASE_TIMELINES['Peptide'],
+  'Growth Hormone': PHASE_TIMELINES['Peptide'],
+  'Longevity': PHASE_TIMELINES['Peptide'],
+  'Brain, Sleep & Mood': PHASE_TIMELINES['Peptide'],
+  'Sexual & Tanning': PHASE_TIMELINES['Peptide'],
+  'Hormones & Support': PHASE_TIMELINES['Hormone'],
+});
+Object.assign(EFFECT_PROFILES, {
+  'GLP-1 & Metabolic': EFFECT_PROFILES['GLP-1'],
+  'Healing & Recovery': EFFECT_PROFILES['Peptide'],
+  'Growth Hormone': EFFECT_PROFILES['Peptide'],
+  'Longevity': EFFECT_PROFILES['Peptide'],
+  'Brain, Sleep & Mood': EFFECT_PROFILES['Peptide'],
+  'Sexual & Tanning': EFFECT_PROFILES['Peptide'],
+  'Hormones & Support': EFFECT_PROFILES['Hormone'],
+});
+
 
 const INJECTION_ROUTES = ['SubQ', 'IM'];
 const BODY_LOCATIONS = ['Stomach', 'Thigh (Left)', 'Thigh (Right)', 'Arm (Left)', 'Arm (Right)', 'Glute (Left)', 'Glute (Right)', 'Upper Arm', 'Abdomen'];
 const SIDE_EFFECTS = ['Nausea', 'Fatigue', 'Headache', 'Injection Site Pain', 'Diarrhea', 'Constipation', 'Dizziness', 'Appetite Loss', 'Acid Reflux', 'Vomiting', 'Insomnia', 'Bloating'];
-const MEASUREMENT_TYPES = ['Neck', 'Chest', 'Waist', 'Hips', 'Bicep (L)', 'Bicep (R)', 'Thigh (L)', 'Thigh (R)', 'Calf (L)', 'Calf (R)'];
+const MEASUREMENT_TYPES = ['Neck', 'Chest', 'Waist', 'Body Fat %', 'Hips', 'Bicep (L)', 'Bicep (R)', 'Thigh (L)', 'Thigh (R)', 'Calf (L)', 'Calf (R)'];
 
 // Helper: parse to a Date. For plain YYYY-MM-DD (pickers), local midnight that day.
 // For ISO datetimes (…T…Z / offset), use the **local** calendar day at local midnight — not UTC YYYY-MM-DD slice
@@ -1492,6 +1582,17 @@ const PepTalk = () => {
   const [vialReconstitutedDate, setVialReconstitutedDate] = useState('');
   const [editingVialId, setEditingVialId] = useState(null);
   const [vialRemainingMg, setVialRemainingMg] = useState('');
+  const [vialStatus, setVialStatus] = useState('in-use'); // 'in-use' | 'sealed' | 'sealed-fridge'
+  const [vialPrice, setVialPrice] = useState('');
+  // Cycle planner inputs (Space preview, Nov 28). Empty = derive from the
+  // selected protocol / titration plan / vials at render time.
+  const [cyclePlannerMed, setCyclePlannerMed] = useState('');
+  const [cyclePlannerWeeks, setCyclePlannerWeeks] = useState('');
+  const [cyclePlannerVialMg, setCyclePlannerVialMg] = useState('');
+  const [cyclePlannerPrice, setCyclePlannerPrice] = useState('');
+  // Site rotation map view (Space preview, Nov 28)
+  const [rotationPool, setRotationPool] = useState('front');
+  const [rotationMed, setRotationMed] = useState('');
 
   
   // Graph visibility state
@@ -1653,7 +1754,23 @@ const PepTalk = () => {
   const [labUnit, setLabUnit] = useState('ng/dL');
   const [labDate, setLabDate] = useState(getTodayLocal());
   const [showLabForm, setShowLabForm] = useState(false);
-  const LAB_TYPES = ['A1C', 'Testosterone', 'Free Testosterone', 'LDL', 'HDL', 'Triglycerides', 'Fasting Glucose', 'HbA1c', 'Creatinine', 'eGFR', 'Other'];
+  const LAB_TYPES = ['A1C', 'Testosterone', 'Free Testosterone', 'Estradiol', 'LDL', 'HDL', 'Triglycerides', 'Fasting Glucose', 'HbA1c', 'Hematocrit', 'Hemoglobin', 'Vitamin D', 'Creatinine', 'eGFR', 'Other'];
+  // Lab reference ranges (typical adult male ranges, as printed on lab reports —
+  // the PepTalk v5 preview's Bloodwork section). Shown with each result plus
+  // the change vs the previous draw. No range = no tag, just the trend.
+  const LAB_REFERENCE_RANGES = {
+    'Testosterone': { low: 264, high: 916, unit: 'ng/dL' },
+    'Free Testosterone': { low: 9.3, high: 26.5, unit: 'pg/mL' },
+    'Estradiol': { low: 11, high: 43, unit: 'pg/mL' },
+    'Hematocrit': { low: 37.5, high: 51, unit: '%' },
+    'Hemoglobin': { low: 13, high: 17.5, unit: 'g/dL' },
+    'HbA1c': { low: 4.8, high: 5.6, unit: '%' },
+    'A1C': { low: 4.8, high: 5.6, unit: '%' },
+    'LDL': { low: 0, high: 100, unit: 'mg/dL' },
+    'HDL': { low: 40, high: 90, unit: 'mg/dL' },
+    'Fasting Glucose': { low: 70, high: 99, unit: 'mg/dL' },
+    'Vitamin D': { low: 30, high: 100, unit: 'ng/mL' },
+  };
 
   // Daily track (hydration & protein from meals + optional extra water)
   const [dailyTrackEntries, setDailyTrackEntries] = useState([]);
@@ -3394,6 +3511,7 @@ const PepTalk = () => {
       const result = await svc.syncHealthKitData({
         weightEntries,
         sleepEntries,
+        measurementEntries,
         userProfile,
         dailyStrategy: appleWeightDailyStrategy,
       });
@@ -3404,6 +3522,10 @@ const PepTalk = () => {
       if (result.summary.sleepAdded > 0) {
         setSleepEntries(result.sleepEntries);
         saveData('health-sleep-entries', result.sleepEntries);
+      }
+      if (result.summary.bodyFatAdded > 0) {
+        setMeasurementEntries(result.measurementEntries);
+        saveData('health-measurements', result.measurementEntries);
       }
       if (result.profilePatch) {
         const updatedProfile = { ...userProfile, ...result.profilePatch };
@@ -3856,7 +3978,7 @@ const wipeAllData = () => {
     const lastGlp1Injection = [...injectionEntries]
       .filter(e => {
         const med = MEDICATIONS.find(m => m.name === medName(e));
-        return med && ['GLP-1', 'GLP-1/GIP', 'Triple Agonist'].includes(med.category);
+        return med && med.category === 'GLP-1 & Metabolic';
       })
       .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date))[0];
     if (!lastGlp1Injection) return null;
@@ -4489,16 +4611,39 @@ const wipeAllData = () => {
   };
 
   // Suggest next injection site for rotation (based on last injection site for this med)
+  // Site rotation (Space preview, Nov 28): canonical 12-site map. Legacy site
+  // names from older entries map onto canonical sites at read time.
+  const canonicalSiteName = (raw) => {
+    if (!raw) return null;
+    return LEGACY_SITE_MAP[raw] || (ROTATION_SITES.some((s) => s.name === raw) ? raw : null);
+  };
+  const getSiteLastUsedDays = (siteName, medicationName) => {
+    const entries = injectionEntries.filter((e) => {
+      if (medicationName && e.type !== medicationName) return false;
+      return canonicalSiteName(e.site) === siteName;
+    });
+    if (entries.length === 0) return null; // never used
+    const last = entries.sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date))[0];
+    const days = Math.floor((parseLocalDate(todayStr) - parseLocalDate(last.date)) / (24 * 60 * 60 * 1000));
+    return Math.max(0, days);
+  };
+  const getLongestRestedSite = (medicationName) => {
+    const schedule = schedules.find((s) => s.medication === medicationName && !s.paused);
+    const route = (schedule?.route || '').toLowerCase();
+    const pool = route === 'im' ? ROTATION_SITES.filter((s) => s.route === 'IM') : ROTATION_SITES.filter((s) => s.route === 'SubQ');
+    let best = null;
+    let bestDays = -1;
+    pool.forEach((site) => {
+      const days = getSiteLastUsedDays(site.name, medicationName);
+      const score = days == null ? Infinity : days;
+      if (score > bestDays) { bestDays = score; best = site.name; }
+    });
+    return best || ROTATION_SITES[0].name;
+  };
   const getSuggestedInjectionSite = (medicationName) => {
-    const recent = injectionEntries
-      .filter(e => e.type === medicationName)
-      .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date))
-      .slice(0, 10);
-    if (recent.length === 0) return BODY_LOCATIONS[0];
-    const lastSite = recent[0].site || 'Stomach';
-    const idx = BODY_LOCATIONS.indexOf(lastSite);
-    const nextIdx = idx >= 0 ? (idx + 1) % BODY_LOCATIONS.length : 0;
-    return BODY_LOCATIONS[nextIdx];
+    // Longest-rested site in the medication's pool, not round-robin.
+    if (!injectionEntries.some((e) => e.type === medicationName)) return getLongestRestedSite(medicationName);
+    return getLongestRestedSite(medicationName);
   };
 
   const filteredGoalCategories = useMemo(() => {
@@ -4656,6 +4801,235 @@ const wipeAllData = () => {
     const through = new Date();
     through.setDate(through.getDate() + daysRemaining);
     return { dosesRemaining, through: formatDateLocal(through) };
+  };
+
+  // ---- Space preview port (Nov 28): streaks, patterns, cycle planner, stacks,
+  // fuel quick-adds, photo cadence, Today timeline. All computed from real data;
+  // every card shows a "not enough data yet" state instead of sample numbers. ----
+
+  // Expected dose events over the last 90 days, from schedules (not paused,
+  // on/after protocol start), matched against logged injections.
+  const getDoseEvents = (daysBack = 90) => {
+    const events = [];
+    const today = parseLocalDate(getTodayLocal());
+    for (let i = 0; i < daysBack; i++) {
+      const day = new Date(today);
+      day.setDate(day.getDate() - i);
+      const dateStr = formatDateLocal(day);
+      schedules.forEach((schedule) => {
+        if (schedule.paused) return;
+        const protocolStart = parseLocalDate(schedule.startDate || dateStr);
+        const dayStart = parseLocalDate(dateStr);
+        if (!protocolStart || !dayStart || dayStart < protocolStart) return;
+        const dayDifference = Math.round((dayStart - protocolStart) / 86400000);
+        const isDue = schedule.scheduleType === 'specific_days' && Array.isArray(schedule.specificDays)
+          ? schedule.specificDays.includes(day.getDay())
+          : dayDifference % Math.max(1, Number(schedule.frequencyDays) || 7) === 0;
+        if (!isDue) return;
+        const taken = injectionEntries.find((entry) => entry.type === schedule.medication && entry.date === dateStr);
+        events.push({ date: dateStr, day: day.getDay(), medication: schedule.medication, time: schedule.preferredTime || '', taken: !!taken });
+      });
+    }
+    // Chronological, oldest first.
+    return events.sort((a, b) => a.date.localeCompare(b.date));
+  };
+  const getDoseStreakStats = () => {
+    const events = getDoseEvents(90);
+    if (events.length === 0) return { current: 0, longest: 0, onTimePct: null, taken: 0, total: 0, missPattern: null };
+    let longest = 0;
+    let run = 0;
+    events.forEach((e) => { run = e.taken ? run + 1 : 0; if (run > longest) longest = run; });
+    // Current streak: walk back from the most recent expected dose.
+    let current = 0;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i].taken) current++;
+      else break;
+    }
+    const taken = events.filter((e) => e.taken).length;
+    const onTimePct = Math.round((taken / events.length) * 100);
+    // Dominant miss pattern: same medication + same weekday, 2+ misses.
+    const misses = events.filter((e) => !e.taken);
+    const groups = {};
+    misses.forEach((m) => {
+      const key = `${m.medication}|${m.day}`;
+      groups[key] = groups[key] || { medication: m.medication, day: m.day, time: m.time, count: 0 };
+      groups[key].count++;
+    });
+    let missPattern = null;
+    Object.values(groups).forEach((g) => {
+      if (g.count >= 2 && (!missPattern || g.count > missPattern.count)) missPattern = g;
+    });
+    return { current, longest, onTimePct, taken, total: events.length, missPattern };
+  };
+  const getCrossMetricPatterns = () => {
+    const out = [];
+    // 1. Appetite: calories on the 2 days after a dose vs other days.
+    const doseDates = new Set(injectionEntries.map((e) => e.date));
+    const calByDay = {};
+    dailyTrackEntries.forEach((entry) => {
+      const cals = (entry.meals || []).reduce((s, m) => s + (Number(m.calories) || 0), 0);
+      if (cals > 0) calByDay[entry.date] = cals;
+    });
+    const postDoseCals = [];
+    const otherCals = [];
+    Object.entries(calByDay).forEach(([date, cals]) => {
+      const d = parseLocalDate(date);
+      let isPost = false;
+      for (let back = 1; back <= 2; back++) {
+        const check = new Date(d);
+        check.setDate(check.getDate() - back);
+        if (doseDates.has(formatDateLocal(check))) { isPost = true; break; }
+      }
+      (isPost ? postDoseCals : otherCals).push(cals);
+    });
+    const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+    const postAvg = avg(postDoseCals);
+    const otherAvg = avg(otherCals);
+    if (postAvg != null && otherAvg != null && postDoseCals.length >= 3 && otherCals.length >= 3 && postAvg < otherAvg * 0.9) {
+      out.push(`Appetite suppression peaks Day 1–2. Your lowest-calorie days land right after a shot — about ${Math.round(otherAvg - postAvg)} fewer calories on average in the two days after a dose.`);
+    }
+    // 2. Scale drops: weight change across the 3 mornings after an injection.
+    const weightsByDate = {};
+    weightEntries.forEach((e) => { if (e.weight != null) weightsByDate[e.date] = parseFloat(e.weight); });
+    const sortedWeightDates = Object.keys(weightsByDate).sort();
+    const postDoseDeltas = [];
+    sortedWeightDates.forEach((date, idx) => {
+      if (idx === 0) return;
+      const d = parseLocalDate(date);
+      let isPost = false;
+      for (let back = 1; back <= 3; back++) {
+        const check = new Date(d);
+        check.setDate(check.getDate() - back);
+        if (doseDates.has(formatDateLocal(check))) { isPost = true; break; }
+      }
+      if (isPost) postDoseDeltas.push(weightsByDate[date] - weightsByDate[sortedWeightDates[idx - 1]]);
+    });
+    if (postDoseDeltas.length >= 3) {
+      const mean = postDoseDeltas.reduce((a, b) => a + b, 0) / postDoseDeltas.length;
+      if (mean <= -0.3) out.push(`Scale drops cluster post-dose. Average ${mean.toFixed(1)} lb across the 3 mornings after an injection, then it levels off until the next one.`);
+    }
+    // 3. Sleep stability: average + spread over the last 30 days.
+    const recentSleep = sleepEntries
+      .filter((e) => e.hours != null && !isNaN(Number(e.hours)))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 30);
+    if (recentSleep.length >= 7) {
+      const hours = recentSleep.map((e) => Number(e.hours));
+      const mean = hours.reduce((a, b) => a + b, 0) / hours.length;
+      const sd = Math.sqrt(hours.reduce((s, h) => s + Math.pow(h - mean, 2), 0) / hours.length);
+      const h = Math.floor(mean);
+      const m = Math.round((mean - h) * 60);
+      if (sd < 0.75) out.push(`Sleep holds steady at ${h}h ${String(m).padStart(2, '0')}m over the last ${recentSleep.length} nights.`);
+    }
+    return out;
+  };
+  // Cycle planner: total compound, vials needed, total cost, $/dose, runs-dry
+  // week, order-more count. Doses come from the titration plan when one exists
+  // (steps are weekly totals), otherwise the protocol's flat weekly total.
+  const getCyclePlan = (medicationName, weeksOverride, vialMgOverride, priceOverride) => {
+    const schedule = schedules.find((s) => s.medication === medicationName && !s.paused)
+      || schedules.find((s) => s.medication === medicationName);
+    if (!schedule) return null;
+    const plan = (titrationPlans || []).find((p) => p.medication === medicationName);
+    const dosesPerWeek = schedule.scheduleType === 'specific_days' && Array.isArray(schedule.specificDays)
+      ? Math.max(1, schedule.specificDays.length)
+      : Math.max(1, Math.round(7 / Math.max(1, Number(schedule.frequencyDays) || 7)));
+    const dosePerShot = Number(schedule.dose) || 0;
+    const flatWeeklyMg = dosePerShot * dosesPerWeek;
+    let weeks = Number(weeksOverride) || 0;
+    if (!weeks) weeks = plan && plan.steps?.length ? plan.steps.reduce((s, st) => s + (Number(st.weeks) || 0), 0) : 12;
+    // Weekly totals for each week of the run.
+    const weeklyTotals = [];
+    if (plan && plan.steps?.length) {
+      let remaining = weeks;
+      plan.steps.forEach((step) => {
+        const stepWeeks = Math.min(remaining, Number(step.weeks) || 0);
+        for (let w = 0; w < stepWeeks; w++) weeklyTotals.push(Number(step.dose) || 0);
+        remaining -= stepWeeks;
+      });
+      const lastDose = Number(plan.steps[plan.steps.length - 1].dose) || 0;
+      while (weeklyTotals.length < weeks) weeklyTotals.push(lastDose);
+    } else {
+      for (let w = 0; w < weeks; w++) weeklyTotals.push(flatWeeklyMg);
+    }
+    const totalMg = weeklyTotals.reduce((a, b) => a + b, 0);
+    const totalDoses = dosesPerWeek * weeks;
+    const vialMg = Number(vialMgOverride) || 0;
+    const medVials = vials.filter((v) => v.medication === medicationName);
+    const effVialMg = vialMg > 0 ? vialMg : (medVials.length ? Math.max(...medVials.map((v) => Number(v.totalMg) || 0)) : 10);
+    const vialsNeeded = effVialMg > 0 ? Math.ceil(totalMg / effVialMg) : 0;
+    const onHandMg = medVials.reduce((s, v) => s + (Number(v.remainingMg ?? v.totalMg) || 0), 0);
+    const onHandCount = medVials.filter((v) => (Number(v.remainingMg ?? v.totalMg) || 0) > 0).length;
+    const priced = medVials.map((v) => Number(v.price)).filter((p) => Number.isFinite(p) && p > 0);
+    const effPrice = Number(priceOverride) > 0 ? Number(priceOverride) : (priced.length ? priced.reduce((a, b) => a + b, 0) / priced.length : null);
+    const totalCost = effPrice != null ? vialsNeeded * effPrice : null;
+    const costPerDose = totalCost != null && totalDoses > 0 ? totalCost / totalDoses : null;
+    // Runs-dry week: first week whose cumulative need exceeds what's on hand.
+    let runsDryWeek = null;
+    let cumulative = 0;
+    for (let w = 0; w < weeklyTotals.length; w++) {
+      cumulative += weeklyTotals[w];
+      if (cumulative > onHandMg) { runsDryWeek = w + 1; break; }
+    }
+    return {
+      weeks, totalMg, totalDoses, effVialMg, vialsNeeded, onHandMg, onHandCount,
+      effPrice, totalCost, costPerDose, runsDryWeek,
+      orderMore: Math.max(0, vialsNeeded - onHandCount),
+      steps: plan?.steps || null,
+    };
+  };
+  const addPopularStack = (stack) => {
+    const missing = stack.compounds.filter((name) => !(goalUserStack || []).includes(name));
+    if (missing.length === 0) { alert(`${stack.name} is already in your stack.`); return; }
+    persistGoalUserStack([...(goalUserStack || []), ...missing]);
+    alert(`${stack.name} added to your stack: ${missing.join(', ')}. Set doses in Protocols when you're ready — nothing was dosed automatically.`);
+  };
+  const addFuelQuickAdd = (preset) => {
+    const todayEntry = dailyTrackEntries.find((e) => e.date === todayStr);
+    const meal = { id: Date.now(), ...preset.meal };
+    const updated = todayEntry
+      ? dailyTrackEntries.map((e) => (e.date === todayStr ? { ...e, meals: [...(e.meals || []), meal] } : e))
+      : [...dailyTrackEntries, { id: Date.now(), date: todayStr, hydrationOz: 0, proteinG: 0, meals: [meal], extraHydrationOz: 0 }];
+    updated.sort((a, b) => b.date.localeCompare(a.date));
+    setDailyTrackEntries(updated);
+    saveData('health-daily-track', updated);
+  };
+  const getPhotoCadence = () => {
+    if (!progressPhotos || progressPhotos.length === 0) return { lastSetDate: null, nextDueDate: null, dueNow: false, sets: [] };
+    const dates = progressPhotos.map((p) => p.date).filter(Boolean).sort();
+    const lastSetDate = dates[dates.length - 1];
+    // Monthly cadence: next set due on the first Sunday at least 28 days after
+    // the last set.
+    const base = parseLocalDate(lastSetDate);
+    base.setDate(base.getDate() + 28);
+    const next = new Date(base);
+    next.setDate(next.getDate() + ((7 - next.getDay()) % 7));
+    const nextDueDate = formatDateLocal(next);
+    const dueNow = nextDueDate <= getTodayLocal();
+    const sets = {};
+    progressPhotos.forEach((p) => {
+      const key = String(p.date || '').slice(0, 7);
+      sets[key] = (sets[key] || 0) + 1;
+    });
+    return { lastSetDate, nextDueDate, dueNow, sets };
+  };
+  // Today timeline: doses + weigh-in + protein check + side-effect check-in,
+  // chronological, with a done count.
+  const getTodayTimeline = () => {
+    const items = [];
+    const weighedToday = weightEntries.some((e) => e.date === todayStr);
+    items.push({ id: 'weigh-in', time: '06:48', sortTime: '06:48', label: 'Weigh-in', detail: weighedToday ? `${(weightEntries.find((e) => e.date === todayStr) || {}).weight || ''} lb · logged from scale` : 'Not logged yet', done: weighedToday, kind: 'weigh-in' });
+    const rows = typeof getTodayDoseRows === 'function' ? getTodayDoseRows() : [];
+    rows.forEach((row) => {
+      items.push({ id: `dose-${row.medication}-${row.preferredTime || ''}`, time: row.preferredTime || '—', sortTime: row.preferredTime || '23:59', label: `${row.medication} ${row.dose || ''} ${row.unit || ''}`, detail: `${row.route || ''} · ${row.site ? `${row.site} · ` : ''}${row.status === 'taken' ? 'Taken' : row.status === 'skipped' ? 'Skipped' : 'Next up'}`, done: row.status === 'taken' || row.status === 'skipped', kind: 'dose' });
+    });
+    const proteinGoal = userProfile?.proteinGoalG ? Number(userProfile.proteinGoalG) : null;
+    items.push({ id: 'protein', time: '12:30', sortTime: '12:30', label: 'Protein check', detail: proteinGoal ? `Target ${proteinGoal} g today · ${Math.round(proteinToday || 0)} g logged so far` : `${Math.round(proteinToday || 0)} g logged so far`, done: proteinGoal ? (proteinToday || 0) >= proteinGoal : false, kind: 'protein' });
+    const journalToday = (journalEntries || []).some((e) => e.date === todayStr);
+    items.push({ id: 'side-effects', time: '21:30', sortTime: '21:30', label: 'Side-effect check-in', detail: journalToday ? 'Logged in Journal' : 'Day-1 watch: nausea, appetite, injection site', done: journalToday, kind: 'side-effects' });
+    items.sort((a, b) => a.sortTime.localeCompare(b.sortTime));
+    const doneCount = items.filter((i) => i.done).length;
+    return { items, doneCount, total: items.length };
   };
 
   // For level/curve only: ml → mg using linked vial, inventory vial, or med-specific assumed mg/ml (TRT oil) when no vial is set.
@@ -6613,6 +6987,34 @@ const wipeAllData = () => {
                 </section>
               );
             })()}
+            {/* Today's timeline (Space preview) — doses, weigh-in, protein, side-effect check-in, one list. */}
+            {(() => {
+              const timeline = getTodayTimeline();
+              if (timeline.total === 0) return null;
+              return (
+                <section className="ui-card p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="pt5-eyebrow">Today's timeline</p>
+                      <h3 className="mt-1 text-base font-semibold text-white">Everything due today</h3>
+                    </div>
+                    <span className="rounded-full bg-white/[0.05] px-2.5 py-1 text-xs text-gray-400">{timeline.doneCount} of {timeline.total} done</span>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {timeline.items.map((item) => (
+                      <div key={item.id} className={`flex items-center gap-3 rounded-xl border p-3 ${item.done ? 'border-emerald-400/15 bg-emerald-500/[0.05]' : 'border-white/[0.06] bg-black/15'}`}>
+                        <span className="w-12 shrink-0 text-xs font-medium text-gray-400">{item.time}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium text-white">{item.label}</div>
+                          <div className="text-xs text-gray-400">{item.detail}</div>
+                        </div>
+                        {item.done ? <CheckCircle className="h-5 w-5 shrink-0 text-emerald-400" /> : <span className="h-5 w-5 shrink-0 rounded-full border border-white/20" />}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })()}
             {todayDoseRows.length > 0 && !nextDose && (
               <section className="pt5-next-dose">
                 <p className="pt5-eyebrow">Today</p>
@@ -7100,11 +7502,17 @@ const wipeAllData = () => {
                           {remMg.toFixed(1)} / {totalMg.toFixed(1)} mg
                           {conc > 0 && remMl != null && totalMl != null && <span className="text-gray-500 ml-1">· {remMl.toFixed(1)} / {totalMl.toFixed(1)} ml</span>}
                           {forecast && <span className="block text-[10px] text-gold-400/80">~{forecast.dosesRemaining} doses · through {parseLocalDate(forecast.through).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
+                          {totalMg > 0 && <span className="block text-[10px] text-gray-500">{Math.round((remMg / totalMg) * 100)}% left{forecast ? ` · ~${forecast.dosesRemaining} shots left` : ''}</span>}
                         </span>
                       </div>
                     );
                   })}
                 </div>
+                {(() => {
+                  const inUse = vials.filter((v) => (v.status || 'in-use') === 'in-use').length;
+                  const sealed = vials.filter((v) => (v.status || 'in-use') !== 'in-use').length;
+                  return <p className="mt-2 text-[11px] text-gray-500">{inUse} in use · {sealed} sealed in fridge</p>;
+                })()}
                 <button type="button" onClick={() => { setActiveTab('more'); setActiveMoreSection('tools'); setActiveToolSection('vials'); }} className="text-gray-500 hover:text-gold-400 text-xs mt-2">Add or edit in More → Tools → Vials</button>
                 </div>
               </div>
@@ -7234,7 +7642,7 @@ const wipeAllData = () => {
             {/* Last Dose vs Recommended - GLP-1 Titration Tracking */}
             {titrationPlans.filter(p => {
               const med = MEDICATIONS.find(m => m.name === p.medication);
-              return med && (med.category === 'GLP-1' || med.category === 'GLP-1/GIP' || med.category === 'Triple Agonist');
+              return med && (med.category === 'GLP-1 & Metabolic');
             }).length > 0 && (
               <div className="ui-card p-4 border-accent/20 bg-accent/5">
                 <h3 className="text-white font-semibold mb-3 flex items-center gap-2">
@@ -7243,7 +7651,7 @@ const wipeAllData = () => {
                 </h3>
                 {titrationPlans.filter(p => {
                   const med = MEDICATIONS.find(m => m.name === p.medication);
-                  return med && (med.category === 'GLP-1' || med.category === 'GLP-1/GIP' || med.category === 'Triple Agonist');
+                  return med && (med.category === 'GLP-1 & Metabolic');
                 }).map(plan => {
                   // Steps are weekly totals; on a split protocol the
                   // per-shot dose is weeklyTotal / dosesPerWeek.
@@ -7399,6 +7807,38 @@ const wipeAllData = () => {
               </div>
             )}
 
+            {/* Dose streak + miss pattern (Space preview) */}
+            {(() => {
+              const streak = getDoseStreakStats();
+              if (streak.total === 0) return null;
+              const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+              return (
+                <div className="ui-card p-4">
+                  <h3 className="text-white font-semibold text-sm flex items-center gap-2"><Zap className="h-4 w-4 text-accent" />Dose streak</h3>
+                  <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-xl bg-black/15 p-3"><div className="text-2xl font-bold text-white">{streak.current}</div><div className="text-[11px] text-gray-500">Current streak</div></div>
+                    <div className="rounded-xl bg-black/15 p-3"><div className="text-2xl font-bold text-white">{streak.longest}</div><div className="text-[11px] text-gray-500">Longest (90d)</div></div>
+                    <div className="rounded-xl bg-black/15 p-3"><div className="text-2xl font-bold text-white">{streak.onTimePct}%</div><div className="text-[11px] text-gray-500">{streak.taken} of {streak.total} taken</div></div>
+                  </div>
+                  {streak.missPattern && (
+                    <p className="mt-3 text-xs leading-relaxed text-amber-300/90">Miss pattern: {streak.missPattern.count} missed {streak.missPattern.medication} doses on {dayNames[streak.missPattern.day]}s{streak.missPattern.time ? ` after ${streak.missPattern.time}` : ''}.</p>
+                  )}
+                </div>
+              );
+            })()}
+            {/* Cross-metric Patterns (Space preview) */}
+            {(() => {
+              const patterns = getCrossMetricPatterns();
+              if (patterns.length === 0) return null;
+              return (
+                <div className="ui-card p-4">
+                  <h3 className="text-white font-semibold text-sm flex items-center gap-2"><TrendingUp className="h-4 w-4 text-violet-400" />Patterns</h3>
+                  <div className="mt-2 space-y-2">
+                    {patterns.map((p, i) => <p key={i} className="text-sm leading-relaxed text-gray-300">{p}</p>)}
+                  </div>
+                </div>
+              );
+            })()}
             {false && (() => {
               const cutoff = new Date();
               cutoff.setDate(cutoff.getDate() - 30);
@@ -8804,9 +9244,9 @@ const wipeAllData = () => {
                 const count = injectionEntries.filter(e => {
                   const med = MEDICATIONS.find(m => m.name === e.type);
                   if (!med) return cat === 'Other';
-                  if (cat === 'GLP-1') return med.category === 'GLP-1' || med.category === 'GLP-1/GIP';
-                  if (cat === 'Peptide') return med.category === 'Peptide' || med.category === 'Triple Agonist';
-                  if (cat === 'Hormone') return med.category === 'Hormone';
+                  if (cat === 'GLP-1') return med.category === 'GLP-1 & Metabolic';
+                  if (cat === 'Peptide') return ['Healing & Recovery', 'Growth Hormone', 'Longevity', 'Brain, Sleep & Mood', 'Sexual & Tanning'].includes(med.category);
+                  if (cat === 'Hormone') return med.category === 'Hormones & Support';
                   return med.category === 'Other';
                 }).length;
                 return <div key={cat} className="bg-[var(--bg-card)] rounded-xl p-2 text-center"><div className="text-lg font-bold text-white">{count}</div><div className="text-xs text-gray-400 truncate">{cat}</div></div>;
@@ -8836,15 +9276,75 @@ const wipeAllData = () => {
                           {remMg.toFixed(1)} / {totalMg.toFixed(1)} mg
                           {conc > 0 && remMl != null && totalMl != null && <span className="text-gray-500 ml-1">· {remMl.toFixed(1)} / {totalMl.toFixed(1)} ml</span>}
                           {forecast && <span className="block text-[10px] text-gold-400/80">~{forecast.dosesRemaining} doses · through {parseLocalDate(forecast.through).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
+                          {totalMg > 0 && <span className="block text-[10px] text-gray-500">{Math.round((remMg / totalMg) * 100)}% left{forecast ? ` · ~${forecast.dosesRemaining} shots left` : ''}</span>}
                         </span>
                       </div>
                     );
                   })}
                 </div>
+                {(() => {
+                  const inUse = vials.filter((v) => (v.status || 'in-use') === 'in-use').length;
+                  const sealed = vials.filter((v) => (v.status || 'in-use') !== 'in-use').length;
+                  return <p className="mt-2 text-[11px] text-gray-500">{inUse} in use · {sealed} sealed in fridge</p>;
+                })()}
                 <button type="button" onClick={() => { setActiveTab('more'); setActiveMoreSection('tools'); setActiveToolSection('vials'); }} className="text-gray-500 hover:text-gold-400 text-xs mt-2">Add or edit in More → Tools → Vials</button>
                 </div>
               </div>
             )}
+
+            {/* Site rotation map (Space preview) — days since each site was used, longest-rested suggestion. */}
+            <div className="ui-hero-panel">
+              <div className="ui-hero-panel__wash" aria-hidden />
+              <div className="ui-hero-panel__top-bar" aria-hidden />
+              <div className="ui-hero-panel__body">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-white font-medium text-sm flex items-center gap-2"><RefreshCw className="h-4 w-4 text-gold-400" />Site rotation</h3>
+                    <p className="mt-0.5 text-xs text-gray-500">Days since each site was used — the longest-rested site is your next pick.</p>
+                  </div>
+                  <div className="flex rounded-lg bg-white/[0.06] p-0.5">
+                    {[['front', 'Front'], ['back', 'Back']].map(([pool, label]) => (
+                      <button key={pool} type="button" onClick={() => setRotationPool(pool)} className={`px-2.5 py-1 text-[11px] rounded-md ${rotationPool === pool ? 'bg-white/15 text-white font-medium' : 'text-gray-400'}`}>{label}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-2">
+                  <label className="text-gray-400 text-xs block mb-1">Medication</label>
+                  <select value={rotationMed} onChange={(e) => setRotationMed(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 text-sm">
+                    <option value="">All medications</option>
+                    {schedules.map((s) => <option key={s.id} value={s.medication}>{s.medication}</option>)}
+                  </select>
+                </div>
+                {(() => {
+                  const med = rotationMed || undefined;
+                  const suggested = getLongestRestedSite(med);
+                  const suggestedDays = getSiteLastUsedDays(suggested, med);
+                  return (
+                    <>
+                      <div className="mt-3 rounded-xl border border-accent/20 bg-accent/[0.07] px-3 py-2.5 text-sm">
+                        <span className="text-gray-400">Next up: </span><span className="font-semibold text-white">{suggested}</span>
+                        <span className="text-gray-400"> · {suggestedDays == null ? 'never used' : suggestedDays === 0 ? 'used today' : `${suggestedDays} days rested`}</span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        {ROTATION_SITES.filter((s) => s.pool === rotationPool).map((site) => {
+                          const days = getSiteLastUsedDays(site.name, med);
+                          const isSuggested = site.name === suggested;
+                          return (
+                            <div key={site.name} className={`rounded-xl border p-3 ${isSuggested ? 'border-accent/40 bg-accent/[0.08]' : 'border-white/[0.06] bg-black/15'}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-medium text-white">{site.name}</span>
+                                <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-gray-300">{days == null ? '—' : `${days}d`}</span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-gray-500">{site.route}{isSuggested ? ' · suggested' : days == null ? ' · never used' : ` · ${days} days ago`}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
 
             {showAddForm && (
               <div className="ui-hero-panel">
@@ -10032,6 +10532,17 @@ const wipeAllData = () => {
                 <button onClick={() => photoInputRef.current?.click()} className="bg-cyan-500 hover:bg-cyan-600 text-white p-2 rounded-lg"><Plus className="h-5 w-5" /></button>
                 <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
               </div>
+              {/* Photo cadence (Space preview) — monthly set, next due date. */}
+              {(() => {
+                const cadence = getPhotoCadence();
+                if (!cadence.lastSetDate) return <p className="mb-3 text-xs text-gray-500">Monthly cadence: add your first photo and the next set will be due about a month later.</p>;
+                return (
+                  <div className="mb-3 rounded-xl border border-white/[0.06] bg-black/15 px-3 py-2.5 text-xs leading-relaxed text-gray-400">
+                    Last set {parseLocalDate(cadence.lastSetDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · next set due {parseLocalDate(cadence.nextDueDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                    {cadence.dueNow && <span className="mt-1 block font-semibold text-gold-400">Due — take this month's set.</span>}
+                  </div>
+                );
+              })()}
               {progressPhotos.length === 0 ? (
                 <div className="text-center py-12 px-4">
                   <div className="relative mb-4">
@@ -10076,7 +10587,7 @@ const wipeAllData = () => {
                       <div className="flex items-center gap-3">
                         <div className="bg-accent/20 p-2 rounded-lg border border-accent/20"><Ruler className="h-5 w-5 text-gold-400" /></div>
                         <div>
-                          <div className="text-white font-medium">{entry.type}: {entry.value}"</div>
+                          <div className="text-white font-medium">{entry.type}: {entry.value}{entry.type === 'Body Fat %' ? '%' : '"'}</div>
                           <div className="text-gray-400 text-sm">{parseLocalDate(entry.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div>
                         </div>
                       </div>
@@ -10125,6 +10636,12 @@ const wipeAllData = () => {
                 <div className="flex gap-2 mb-3">
                   <input type="text" value={mealDescription} onChange={(e) => setMealDescription(e.target.value)} className="flex-1 bg-slate-700 text-white rounded-lg px-3 py-2 text-sm" placeholder="e.g. 2 eggs, chicken salad, water 16 oz" />
                   <button type="button" onClick={applyMealEstimate} className="bg-accent/80 hover:bg-accent text-gray-900 text-sm font-medium px-3 py-2 rounded-lg whitespace-nowrap">Estimate macros</button>
+                </div>
+                {/* Fuel quick-add presets (Space preview) */}
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {FUEL_QUICK_ADDS.map((preset) => (
+                    <button key={preset.id} type="button" onClick={() => addFuelQuickAdd(preset)} className="rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-gray-200 hover:bg-white/[0.08]">{preset.label}</button>
+                  ))}
                 </div>
                 <div className="grid grid-cols-2 gap-2 mb-2">
                   <div className="col-span-2">
@@ -10273,6 +10790,13 @@ const wipeAllData = () => {
                                 <div className="text-2xl font-bold text-green-500">{reconResult.mlPerDose} mL</div>
                                 <div className="text-gray-400 text-sm">or</div>
                                 <div className="text-xl font-bold text-violet-400">{reconResult.unitsPerDose} units</div>
+                                {(() => {
+                                  const vialMg = reconPeptideUnit === 'mg' ? parseFloat(reconPeptideAmount) : parseFloat(reconPeptideAmount) / 1000;
+                                  const desiredMg = reconDesiredUnit === 'mg' ? parseFloat(reconDesiredDose) : parseFloat(reconDesiredDose) / 1000;
+                                  if (!vialMg || !desiredMg || desiredMg <= 0) return null;
+                                  const doses = Math.floor(vialMg / desiredMg);
+                                  return <div className="text-gray-300 text-sm">This vial covers ~{doses} dose{doses === 1 ? '' : 's'} at {reconDesiredDose} {reconDesiredUnit} each.</div>;
+                                })()}
                               </>
                             )}
                           </>
@@ -10282,6 +10806,13 @@ const wipeAllData = () => {
                             <div className="text-gray-300 text-sm">Add bac water</div>
                             <div className="text-2xl font-bold text-green-500">{reconResult.bacMl} mL</div>
                             <div className="text-gray-400 text-xs mt-1">Then {reconResult.mlPerDose} mL = 1 dose ({reconResult.unitsPerDose} units) · {reconResult.concentration} mg/mL</div>
+                            {(() => {
+                              const vialMg = reconPeptideUnit === 'mg' ? parseFloat(reconPeptideAmount) : parseFloat(reconPeptideAmount) / 1000;
+                              const desiredMg = reconDesiredUnit === 'mg' ? parseFloat(reconDesiredDose) : parseFloat(reconDesiredDose) / 1000;
+                              if (!vialMg || !desiredMg || desiredMg <= 0) return null;
+                              const doses = Math.floor(vialMg / desiredMg);
+                              return <div className="text-gray-300 text-sm mt-1">This vial covers ~{doses} dose{doses === 1 ? '' : 's'} at {reconDesiredDose} {reconDesiredUnit} each.</div>;
+                            })()}
                           </>
                         )}
                       </div>
@@ -10357,6 +10888,75 @@ const wipeAllData = () => {
                     <span className="rounded-full bg-white/[0.05] px-2.5 py-1 text-xs text-gray-400">{schedules.length}</span>
                   </div>
                   <button type="button" onClick={() => openProtocolEditor(MEDICATIONS.find((medication) => !schedules.some((schedule) => schedule.medication === medication.name))?.name || MEDICATIONS[0].name)} className="ui-btn-primary mt-4 flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold"><Plus className="h-4 w-4" /> Add protocol</button>
+                </div>
+
+                {/* Popular stacks (Space preview) — one tap adds compounds to your stack list; never doses anything. */}
+                <div className="ui-card p-4">
+                  <h3 className="text-white font-medium mb-1 flex items-center gap-2"><Layers className="h-4 w-4 text-gold-400" />Popular stacks</h3>
+                  <p className="mb-3 text-xs leading-relaxed text-gray-400">One tap adds the compounds to your stack list. Set doses in Protocols when you're ready — nothing is dosed automatically.</p>
+                  <div className="space-y-2">
+                    {POPULAR_STACKS.map((stack) => {
+                      const added = stack.compounds.filter((name) => (goalUserStack || []).includes(name)).length;
+                      return (
+                        <div key={stack.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-black/15 p-3">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-white">{stack.name}</div>
+                            <div className="mt-0.5 text-xs text-gray-400">{stack.tagline}</div>
+                            <div className="mt-1 flex flex-wrap gap-1">{stack.compounds.map((name) => <span key={name} className="rounded bg-slate-700/60 px-2 py-0.5 text-[11px] text-gray-300">{name}</span>)}</div>
+                          </div>
+                          <button type="button" onClick={() => addPopularStack(stack)} className="shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-white hover:bg-white/[0.08]">{added === stack.compounds.length ? 'In your stack' : 'Add stack'}</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Cycle planner (Space preview) — vials needed, cost, $/dose, runs-dry week. */}
+                <div className="ui-card p-4">
+                  <h3 className="text-white font-medium mb-1 flex items-center gap-2"><CalendarDays className="h-4 w-4 text-gold-400" />Cycle planner</h3>
+                  <p className="mb-3 text-xs leading-relaxed text-gray-400">What a run costs and when you'll run dry — from your protocol, titration steps, and vials on hand.</p>
+                  {schedules.length === 0 ? (
+                    <p className="text-sm text-gray-500">Add a protocol first — the planner reads its dose and schedule.</p>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="col-span-2">
+                          <label className="text-gray-400 text-xs block mb-1">Medication</label>
+                          <select value={cyclePlannerMed || schedules.find((s) => !s.paused)?.medication || schedules[0]?.medication || ''} onChange={(e) => setCyclePlannerMed(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 text-sm">
+                            {schedules.map((s) => <option key={s.id} value={s.medication}>{s.medication}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-gray-400 text-xs block mb-1">Weeks (blank = plan)</label>
+                          <input type="number" min="1" value={cyclePlannerWeeks} onChange={(e) => setCyclePlannerWeeks(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 text-sm" placeholder="12" />
+                        </div>
+                        <div>
+                          <label className="text-gray-400 text-xs block mb-1">Vial size mg (blank = on hand)</label>
+                          <input type="number" min="0" step="0.1" value={cyclePlannerVialMg} onChange={(e) => setCyclePlannerVialMg(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 text-sm" placeholder="10" />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="text-gray-400 text-xs block mb-1">Price per vial $ (blank = avg on hand)</label>
+                          <input type="number" min="0" step="0.01" value={cyclePlannerPrice} onChange={(e) => setCyclePlannerPrice(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-3 py-2 text-sm" placeholder="89" />
+                        </div>
+                      </div>
+                      {(() => {
+                        const med = cyclePlannerMed || schedules.find((s) => !s.paused)?.medication || schedules[0]?.medication;
+                        const plan = med ? getCyclePlan(med, cyclePlannerWeeks, cyclePlannerVialMg, cyclePlannerPrice) : null;
+                        if (!plan) return <p className="mt-3 text-sm text-gray-500">No protocol found for {med}.</p>;
+                        return (
+                          <div className="mt-3 space-y-2">
+                            <div className="grid grid-cols-2 gap-2 text-center">
+                              <div className="rounded-xl bg-black/15 p-3"><div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Vials needed</div><div className="mt-1 text-xl font-bold text-white">{plan.vialsNeeded}</div><div className="text-[11px] text-gray-500">{plan.onHandCount} on hand · order {plan.orderMore} more</div></div>
+                              <div className="rounded-xl bg-black/15 p-3"><div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Total cost</div><div className="mt-1 text-xl font-bold text-white">{plan.totalCost != null ? `$${Math.round(plan.totalCost)}` : '—'}</div><div className="text-[11px] text-gray-500">{plan.effPrice != null ? `$${plan.effPrice.toFixed(0)} / vial` : 'Add a price to a vial'}</div></div>
+                              <div className="rounded-xl bg-black/15 p-3"><div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">$ / dose</div><div className="mt-1 text-xl font-bold text-white">{plan.costPerDose != null ? `$${plan.costPerDose.toFixed(2)}` : '—'}</div><div className="text-[11px] text-gray-500">{plan.totalDoses} doses over {plan.weeks} wks</div></div>
+                              <div className="rounded-xl bg-black/15 p-3"><div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Runs dry</div><div className="mt-1 text-xl font-bold text-white">{plan.runsDryWeek != null ? `Week ${plan.runsDryWeek}` : 'Covered'}</div><div className="text-[11px] text-gray-500">{plan.onHandMg.toFixed(1)} mg on hand · {plan.totalMg.toFixed(1)} mg total</div></div>
+                            </div>
+                            {plan.steps && <p className="text-[11px] text-gray-500">Titration steps applied: {plan.steps.map((st) => `${st.dose} mg × ${st.weeks} wks`).join(' → ')}</p>}
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
                 </div>
 
                 <div className="ui-card p-4">
@@ -10582,7 +11182,7 @@ const wipeAllData = () => {
                       <>
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-gold-400 font-medium text-sm">Edit vial</span>
-                          <button type="button" onClick={() => { setEditingVialId(null); setVialTotalMg(''); setVialRemainingMg(''); setVialConcentrationForMl(''); setVialBacWaterMl(''); setVialExpiry(''); setVialReconstituted(false); setVialReconstitutedDate(''); setVialPhotoDataUrl(null); setVialPhotoRemoved(false); }} className="text-gray-400 hover:text-white text-sm">Cancel</button>
+                          <button type="button" onClick={() => { setEditingVialId(null); setVialTotalMg(''); setVialRemainingMg(''); setVialConcentrationForMl(''); setVialBacWaterMl(''); setVialExpiry(''); setVialReconstituted(false); setVialReconstitutedDate(''); setVialPhotoDataUrl(null); setVialPhotoRemoved(false); setVialStatus('in-use'); setVialPrice(''); }} className="text-gray-400 hover:text-white text-sm">Cancel</button>
                         </div>
                         <div>
                           <label className="text-gray-400 text-sm block mb-1">Medication</label>
@@ -10709,6 +11309,20 @@ const wipeAllData = () => {
                             <input type="date" value={vialReconstitutedDate} onChange={(e) => setVialReconstitutedDate(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-4 py-2" />
                           </div>
                         )}
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-gray-400 text-sm block mb-1">Status</label>
+                            <select value={vialStatus} onChange={(e) => setVialStatus(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-4 py-2">
+                              <option value="in-use">In use</option>
+                              <option value="sealed">Sealed</option>
+                              <option value="sealed-fridge">Sealed · in fridge</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-gray-400 text-sm block mb-1">Price paid ($) — optional</label>
+                            <input type="number" step="0.01" min="0" value={vialPrice} onChange={(e) => setVialPrice(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-4 py-2" placeholder="e.g. 89" />
+                          </div>
+                        </div>
                         <button
                           onClick={() => {
                             const totalMg = parseFloat(vialTotalMg);
@@ -10728,6 +11342,8 @@ const wipeAllData = () => {
                               expiry: vialExpiry || null,
                               reconstitutedDate: vialReconstituted && vialReconstitutedDate ? vialReconstitutedDate : null,
                               photoDataUrl: vialPhotoRemoved ? undefined : (vialPhotoDataUrl || v.photoDataUrl),
+                              status: vialStatus,
+                              price: vialPrice ? Number(vialPrice) : undefined,
                             } : v);
                             updated = pruneEmptyVials(updated);
                             setVials(updated);
@@ -10742,6 +11358,8 @@ const wipeAllData = () => {
                             setVialReconstitutedDate('');
                             setVialPhotoDataUrl(null);
                             setVialPhotoRemoved(false);
+                            setVialStatus('in-use');
+                            setVialPrice('');
                           }}
                           className="w-full ui-btn-primary py-2.5"
                         >
@@ -10830,6 +11448,20 @@ const wipeAllData = () => {
                         </button>
                       )}
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-gray-400 text-sm block mb-1">Status</label>
+                        <select value={vialStatus} onChange={(e) => setVialStatus(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-4 py-2">
+                          <option value="in-use">In use</option>
+                          <option value="sealed">Sealed</option>
+                          <option value="sealed-fridge">Sealed · in fridge</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-gray-400 text-sm block mb-1">Price paid ($) — optional</label>
+                        <input type="number" step="0.01" min="0" value={vialPrice} onChange={(e) => setVialPrice(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-4 py-2" placeholder="e.g. 89" />
+                      </div>
+                    </div>
                     <button
                       onClick={() => {
                         const concentrationForMl = vialUnit === 'ml' ? (vialConcentrationForMl || '1') : null;
@@ -10848,6 +11480,8 @@ const wipeAllData = () => {
                           expiry: vialExpiry || null,
                           reconstitutedDate: vialReconstituted && vialReconstitutedDate ? vialReconstitutedDate : null,
                           photoDataUrl: vialPhotoDataUrl || undefined,
+                          status: vialStatus,
+                          price: vialPrice ? Number(vialPrice) : undefined,
                         };
                         const updated = [...vials, newVial];
                         setVials(updated);
@@ -10860,6 +11494,8 @@ const wipeAllData = () => {
                         setVialReconstitutedDate('');
                         setVialPhotoDataUrl(null);
                         setVialPhotoRemoved(false);
+                        setVialStatus('in-use');
+                        setVialPrice('');
                       }}
                       className="w-full ui-btn-primary py-2.5"
                     >
@@ -10872,6 +11508,11 @@ const wipeAllData = () => {
                 {vials.length > 0 && (
                   <div className="ui-card p-4">
                     <h4 className="text-white font-medium mb-3">Your vials</h4>
+                    {(() => {
+                      const inUse = vials.filter((v) => (v.status || 'in-use') === 'in-use').length;
+                      const sealed = vials.filter((v) => (v.status || 'in-use') !== 'in-use').length;
+                      return <p className="mb-3 text-xs text-gray-500">{inUse} in use · {sealed} sealed in fridge</p>;
+                    })()}
                     <div className="space-y-2">
                       {vials.map(v => {
                         const remMg = v.remainingMg ?? v.totalMg;
@@ -10894,7 +11535,7 @@ const wipeAllData = () => {
                                 <img src={v.photoDataUrl} alt="" className="h-10 w-10 rounded-md object-cover border border-white/10 shrink-0" />
                               )}
                               <div className="min-w-0">
-                              <span className="text-white font-medium">{v.medication}</span>{isRunningLow && <span className="ml-2 rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Low · {forecast.dosesRemaining} doses</span>}
+                              <span className="text-white font-medium">{v.medication}</span>{isRunningLow && <span className="ml-2 rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Low · {forecast.dosesRemaining} doses</span>}{(v.status || 'in-use') !== 'in-use' && <span className="ml-2 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">{v.status === 'sealed-fridge' ? 'Sealed · fridge' : 'Sealed'}</span>}{v.price != null && <span className="text-gray-500 text-xs ml-2">· ${Number(v.price).toFixed(0)}</span>}
                               <span className="text-gray-400 text-sm ml-2">{remMg.toFixed(1)} / {totalMg.toFixed(1)} mg</span>
                               {conc > 0 && <span className="text-gray-500 text-xs ml-2">· {conc.toFixed(1)} mg/ml{remMl != null && totalMl != null ? ` · ${remMl.toFixed(1)} / ${totalMl.toFixed(1)} ml` : ''}</span>}
                               {v.expiry && <span className="text-gray-500 text-xs ml-2">· Exp {v.expiry}</span>}
@@ -10903,7 +11544,7 @@ const wipeAllData = () => {
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <button onClick={() => { setEditingVialId(v.id); setVialMedication(v.medication); setVialTotalMg(String(v.totalMg)); setVialRemainingMg(String(v.remainingMg ?? v.totalMg)); setVialConcentrationForMl(v.concentration ? String(v.concentration) : ''); setVialBacWaterMl(v.bacWaterMl != null ? String(v.bacWaterMl) : ''); setVialExpiry(v.expiry || ''); setVialReconstituted(!!v.reconstitutedDate); setVialReconstitutedDate(v.reconstitutedDate || ''); setVialPhotoDataUrl(v.photoDataUrl || null); setVialPhotoRemoved(false); }} className="p-2 text-gray-400 hover:text-gold-400 rounded-lg" title="Edit vial"><Edit2 className="h-4 w-4" /></button>
+                              <button onClick={() => { setEditingVialId(v.id); setVialMedication(v.medication); setVialTotalMg(String(v.totalMg)); setVialRemainingMg(String(v.remainingMg ?? v.totalMg)); setVialConcentrationForMl(v.concentration ? String(v.concentration) : ''); setVialBacWaterMl(v.bacWaterMl != null ? String(v.bacWaterMl) : ''); setVialExpiry(v.expiry || ''); setVialReconstituted(!!v.reconstitutedDate); setVialReconstitutedDate(v.reconstitutedDate || ''); setVialPhotoDataUrl(v.photoDataUrl || null); setVialPhotoRemoved(false); setVialStatus(v.status || 'in-use'); setVialPrice(v.price != null ? String(v.price) : ''); }} className="p-2 text-gray-400 hover:text-gold-400 rounded-lg" title="Edit vial"><Edit2 className="h-4 w-4" /></button>
                               <button onClick={() => { const updated = vials.filter(x => x.id !== v.id); setVials(updated); saveData('health-vials', updated); if (editingVialId === v.id) setEditingVialId(null); }} className="p-2 text-gray-400 hover:text-red-400 rounded-lg"><Trash2 className="h-4 w-4" /></button>
                             </div>
                           </div>
@@ -10940,7 +11581,7 @@ const wipeAllData = () => {
                           <div className="rounded-xl bg-[#FF5C1F]/15 p-2"><HeartPulse className="h-5 w-5 text-[#FF5C1F]" /></div>
                           <div className="min-w-0 flex-1">
                             <h5 className="font-medium text-white">Live Apple Health sync</h5>
-                            <p className="mt-1 text-xs leading-relaxed text-gray-400">Connect once and PepTalk pulls your latest weight, height and sleep straight from Apple Health — no export file needed. Works in the PepTalk iPhone app.</p>
+                            <p className="mt-1 text-xs leading-relaxed text-gray-400">Connect once and PepTalk pulls your latest weight, height, body fat % and sleep straight from Apple Health — no export file needed. Works in the PepTalk iPhone app.</p>
                           </div>
                           <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${healthKitRecord.status === 'connected' ? 'bg-emerald-400/10 text-emerald-300' : 'bg-white/[0.06] text-gray-400'}`}>
                             {healthKitRecord.status === 'connected' ? 'Connected' : 'Not connected'}
@@ -11457,7 +12098,7 @@ const wipeAllData = () => {
                 <div className="rounded-xl p-4 bg-slate-700/50 space-y-3">
                   <div>
                     <label className="text-gray-400 text-xs block mb-1">Lab type</label>
-                    <select value={labType} onChange={(e) => setLabType(e.target.value)} className="w-full bg-slate-700 text-white rounded-lg px-4 py-3">
+                    <select value={labType} onChange={(e) => { const t = e.target.value; setLabType(t); const r = LAB_REFERENCE_RANGES[t]; if (r) setLabUnit(r.unit); }} className="w-full bg-slate-700 text-white rounded-lg px-4 py-3">
                       {LAB_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
@@ -11484,13 +12125,18 @@ const wipeAllData = () => {
                     const byType = labEntries.filter(e => e.type === type).sort((a, b) => b.date.localeCompare(a.date));
                     const last = byType[0];
                     const prev = byType[1];
-                    const trend = prev != null && last.value != null && prev.value != null ? (last.value > prev.value ? '↑' : last.value < prev.value ? '↓' : '→') : null;
+                    const range = LAB_REFERENCE_RANGES[type];
+                    const delta = prev != null && last.value != null && prev.value != null ? last.value - prev.value : null;
+                    const fmtDelta = (d) => { const m = Math.abs(d); const s = (m % 1 === 0) ? String(m) : m.toFixed(1); return d > 0 ? `▲ +${s}` : d < 0 ? `▼ -${s}` : '→ 0'; };
+                    const inRange = range && last.value != null ? (last.value >= range.low && last.value <= range.high) : null;
                     return (
                       <div key={type} className="rounded-lg bg-slate-700/40 p-3">
-                        <div className="flex justify-between items-center mb-2">
+                        <div className="flex justify-between items-center mb-1">
                           <span className="text-white font-medium">{type}</span>
-                          {trend && <span className={`text-xs font-medium ${trend === '↑' ? 'text-green-400' : trend === '↓' ? 'text-red-400' : 'text-gray-400'}`}>{trend} from {prev.value} {last.unit}</span>}
+                          {inRange != null && <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${inRange ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{inRange ? 'In range' : 'Watch'}</span>}
                         </div>
+                        {range && <div className="text-[11px] text-gray-500">Range {range.low}–{range.high} {range.unit}</div>}
+                        {delta != null && <div className={`text-xs font-medium mt-1 ${delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-400'}`}>{fmtDelta(delta)} vs last draw ({prev.value} {last.unit})</div>}
                         <div className="space-y-1.5">
                           {byType.slice(0, 10).map(e => (
                             <div key={e.id} className="flex justify-between items-center text-sm">
