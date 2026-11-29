@@ -59,7 +59,9 @@ async function loadHealthPlugin() {
   if (cachedHealth !== null) return cachedHealth || null;
   try {
     const mod = await import('@capgo/capacitor-health');
-    cachedHealth = mod.Health || null;
+    // Wrapped in an object: a Capacitor plugin proxy treats `.then` as a native
+    // method, so returning it straight from an async function makes `await` hang.
+    cachedHealth = mod.Health ? { plugin: mod.Health } : false;
   } catch (error) {
     console.warn('HealthKit plugin could not be loaded:', error);
     cachedHealth = false;
@@ -92,7 +94,7 @@ export async function getHealthKitAvailability() {
       reason: 'Live sync needs the PepTalk iPhone app — a web page cannot reach Apple Health.',
     };
   }
-  const Health = await loadHealthPlugin();
+  const Health = (await loadHealthPlugin())?.plugin;
   if (!Health) {
     return {
       available: false,
@@ -118,7 +120,7 @@ export async function getHealthKitAvailability() {
 
 /** Shows the iOS Health permission sheet. Read-only, no write scopes. */
 export async function requestHealthKitAccess() {
-  const Health = await loadHealthPlugin();
+  const Health = (await loadHealthPlugin())?.plugin;
   if (!Health) throw new Error('Apple Health is not available on this device.');
   const status = await Health.requestAuthorization({
     read: [...HEALTHKIT_READ_TYPES],
@@ -131,7 +133,7 @@ export async function requestHealthKitAccess() {
 
 /** Checks current permission state without prompting the user. */
 export async function checkHealthKitAccess() {
-  const Health = await loadHealthPlugin();
+  const Health = (await loadHealthPlugin())?.plugin;
   if (!Health) throw new Error('Apple Health is not available on this device.');
   const status = await Health.checkAuthorization({
     read: [...HEALTHKIT_READ_TYPES],
@@ -248,7 +250,7 @@ export async function syncHealthKitData({
   userProfile = {},
   dailyStrategy = 'morning',
 }) {
-  const Health = await loadHealthPlugin();
+  const Health = (await loadHealthPlugin())?.plugin;
   if (!Health) throw new Error('Apple Health is not available on this device.');
 
   const now = new Date();

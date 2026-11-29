@@ -1,5 +1,9 @@
 /* PepTalk 3.0 — Step 4: Insights hierarchy.
  * Bounded presentation enhancement only. No MutationObserver and no data mutation.
+ * The hardcoded "What changed?" delta strip is gone: it showed placeholder text
+ * ("Recent response" / "Current stack" / "Non-causal") as if it were data.
+ * Injected nodes are always cleared first and only re-created when the Insights
+ * content is actually on screen (same pattern as the v3-today fix).
  */
 const iText = (node) => String(node?.textContent || '').replace(/\s+/g, ' ').trim();
 const iLower = (node) => iText(node).toLowerCase();
@@ -21,24 +25,6 @@ function iEnsureIntro(scope) {
   intro.className = 'pt-v3-insights-intro';
   intro.innerHTML = '<div class="pt-v3-insights-eyebrow">INSIGHTS</div><div class="pt-v3-insights-title">What changed?</div><div class="pt-v3-insights-copy">Weekly response first. Compound-level estimated levels and deeper analysis stay below.</div>';
   first.insertAdjacentElement('beforebegin', intro);
-}
-
-function iEnsureDelta(scope) {
-  if (scope.querySelector('.pt-v3-insights-delta')) return;
-  const cards = Array.from(scope.querySelectorAll('.ui-card, .ui-hero-panel'));
-  const stackCard = cards.find((card) => {
-    const t = iLower(card);
-    return t.includes('weekly weight & protocols') || t.includes('weekly stack & weight');
-  });
-  if (!stackCard) return;
-
-  const delta = document.createElement('section');
-  delta.className = 'pt-v3-insights-delta';
-  delta.innerHTML = `
-    <div class="pt-v3-delta-card"><div class="pt-v3-delta-label">7-day view</div><div class="pt-v3-delta-value">Recent response</div></div>
-    <div class="pt-v3-delta-card"><div class="pt-v3-delta-label">Protocols</div><div class="pt-v3-delta-value">Current stack</div></div>
-    <div class="pt-v3-delta-card"><div class="pt-v3-delta-label">Analysis</div><div class="pt-v3-delta-value">Non-causal</div></div>`;
-  stackCard.insertAdjacentElement('beforebegin', delta);
 }
 
 function iClassifyCards(scope) {
@@ -77,11 +63,18 @@ function iEnsureNote(scope) {
 function iBuild() {
   const page = iActivePage();
   document.documentElement.dataset.ptMainPage = page;
+  // Injected nodes are plain DOM, so React does not remove them on a tab
+  // switch — always clear them first, then re-create only when Insights is
+  // actually showing. (The old build only returned early on other pages,
+  // so the intro/delta survived tab switches and leaked onto other tabs.)
+  document.querySelectorAll('.pt-v3-insights-intro, .pt-v3-insights-delta, .pt-v3-insights-note').forEach((node) => node.remove());
   if (page !== 'insights') return;
   const scope = iScope();
   if (!scope) return;
+  // Content check, not nav check: the "Advanced analysis" heading only
+  // renders on the Insights tab.
+  if (!Array.from(scope.querySelectorAll('h2')).some((n) => /advanced analysis/i.test(iText(n)))) return;
   iEnsureIntro(scope);
-  iEnsureDelta(scope);
   iClassifyCards(scope);
   iEnsureNote(scope);
 }

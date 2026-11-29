@@ -11,8 +11,8 @@
     "fullscreen"
   ],
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#8b5cf6",
+  "background_color": "#100D0B",
+  "theme_color": "#FF5C1F",
   "prefer_related_applications": false,
   "related_applications": [],
   "lang": "en-US",

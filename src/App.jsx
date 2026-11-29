@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { ComposedChart, LineChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceArea, ReferenceLine } from 'recharts';
-import { Scale, Syringe, Plus, TrendingDown, TrendingUp, Calendar, Trash2, Edit2, X, Activity, Calculator, LayoutDashboard, Wrench, ChevronDown, Bell, Ruler, Camera, Target, Clock, CheckCircle, AlertCircle, BookOpen, Smile, Meh, Frown, Zap, CalendarDays, Droplets, Beef, FileDown, MoreHorizontal, Trophy, UtensilsCrossed, Droplet, User, Cloud, WifiOff, Download, Sparkles, ChevronLeft, Stethoscope, Search, Layers, Info, Moon, HelpCircle, FileText, BarChart3, HeartPulse, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Scale, Syringe, Plus, TrendingDown, TrendingUp, Calendar, Trash2, Edit2, X, Activity, Calculator, LayoutDashboard, Wrench, ChevronDown, Bell, Ruler, Camera, Target, Clock, CheckCircle, AlertCircle, BookOpen, Smile, Meh, Frown, Zap, CalendarDays, Droplets, Beef, FileDown, MoreHorizontal, Trophy, UtensilsCrossed, Droplet, User, Cloud, WifiOff, Download, Sparkles, ChevronLeft, Stethoscope, Search, Layers, Info, Moon, HelpCircle, FileText, BarChart3, HeartPulse, RefreshCw, ShieldCheck, Settings } from 'lucide-react';
 import { useSupabaseAuth } from './context/SupabaseAuthContext.jsx';
 import { checkForAppUpdate, dismissUpdatePrompt, openDownloadUrl } from './lib/appUpdateCheck.js';
 import { formatCloudError, scheduleCloudSync } from './lib/cloudSync.js';
@@ -12,6 +12,7 @@ import { PEP_TALK_FAQ } from './lib/pepTalkFaq.js';
 import { downloadClinicianSummaryPdf } from './lib/clinicianPdf.js';
 import { downloadGraphicalSummaryPdf } from './lib/graphicalSummaryPdf.js';
 import { buildWeeklyDoseWeightPdf, getWeekStartsOnLabel } from './lib/weeklyDoseWeightPdf.js';
+import { isSplitSchedule, getSplitDosesPerWeek, getSplitWeeklyTotal, formatSplitLabel, getNextDoseForSchedule, getIntervalToNextDose, getSplitScaledTimeline, getSplitPhaseThresholds, getTitrationSplitView } from './lib/splitDosing.js';
 import { savePdfBlob } from './lib/savePdfBlob.js';
 import GraphicalSummaryModal from './GraphicalSummaryModal.jsx';
 import { computeSleepHours } from './lib/sleepUtils.js';
@@ -29,6 +30,7 @@ const MAIN_TABS = [
   { id: 'summary', icon: LayoutDashboard, label: 'Today' },
   { id: 'protocols', icon: Layers, label: 'Protocol' },
   { id: 'weight', icon: Scale, label: 'Progress' },
+  { id: 'insights', icon: BarChart3, label: 'Insights' },
   { id: 'more', icon: MoreHorizontal, label: 'More' },
 ];
 
@@ -1456,9 +1458,11 @@ const PepTalk = () => {
   const [showSplash, setShowSplash] = useState(true);
   const [showCelebration, setShowCelebration] = useState(false);
   const [celebrationMessage, setCelebrationMessage] = useState('');
+  const [tabDirection, setTabDirection] = useState('fwd');
+  const [doseTakenFlash, setDoseTakenFlash] = useState(null);
   const [userProfile, setUserProfile] = useState({ height: 70, goalWeight: 200, hydrationGoalOz: 64 });
   const [timeRange, setTimeRange] = useState('all');
-  const [activeToolSection, setActiveToolSection] = useState('calculator');
+  const [activeToolSection, setActiveToolSection] = useState(Capacitor.isNativePlatform() ? 'titration' : 'calculator');
   const [exportFormat, setExportFormat] = useState('json'); // 'json' | 'csv'
   const [csvType, setCsvType] = useState('full'); // 'full' | 'weight' | 'injections'
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
@@ -1471,6 +1475,7 @@ const PepTalk = () => {
   const [updatePrompt, setUpdatePrompt] = useState(null);
   const [showLowVialPopup, setShowLowVialPopup] = useState(false);
   const previousActiveTabRef = useRef(null);
+  const doseTakenTimerRef = useRef(null);
   const [selectedVialId, setSelectedVialId] = useState(null);
   const [vials, setVials] = useState([]);
   // Protocol concentration profiles live outside the legacy schedule model. Keep a
@@ -1581,6 +1586,33 @@ const PepTalk = () => {
   const [selectedDays, setSelectedDays] = useState([]); // [0,1,2,3,4,5,6] for Sun-Sat
   const [protocolEditorMed, setProtocolEditorMed] = useState(null);
   const [protocolDraft, setProtocolDraft] = useState(null);
+  const [swipedScheduleId, setSwipedScheduleId] = useState(null);
+  const swipeDragRef = useRef({ id: null, startX: 0, dx: 0 });
+  const [swipeDx, setSwipeDx] = useState(0);
+  const onProtocolSwipeStart = (e, id) => {
+    if (swipedScheduleId && swipedScheduleId !== id) setSwipedScheduleId(null);
+    swipeDragRef.current = { id, startX: e.clientX, dx: 0 };
+  };
+  const onProtocolSwipeMove = (e, id) => {
+    const drag = swipeDragRef.current;
+    if (!drag.id || drag.id !== id) return;
+    const dx = e.clientX - drag.startX;
+    if (dx < 0) { drag.dx = Math.max(dx, -84); setSwipeDx(drag.dx); }
+    else if (swipedScheduleId === id) { drag.dx = Math.min(dx, 84); setSwipeDx(drag.dx); }
+  };
+  const onProtocolSwipeEnd = (e, id) => {
+    const drag = swipeDragRef.current;
+    if (!drag.id || drag.id !== id) return;
+    if (drag.dx <= -50) setSwipedScheduleId(id);
+    else if (drag.dx >= 30) setSwipedScheduleId(null);
+    setSwipeDx(0);
+    swipeDragRef.current = { id: null, startX: 0, dx: 0 };
+  };
+  const confirmDeleteSchedule = (schedule) => {
+    if (!window.confirm(`Delete the ${schedule.medication} protocol? Your dose history stays, but the plan and its reminders go away.`)) return;
+    deleteSchedule(schedule.id);
+    setSwipedScheduleId(null);
+  };
 
   // Titration form states
   const [titrationMed, setTitrationMed] = useState('Semaglutide');
@@ -1792,6 +1824,45 @@ const PepTalk = () => {
       setTimeout(() => setShowSplash(false), 1500);
     }
   }, [isLoading]);
+
+  // Splash fill progress — the syringe empties and the droplet fills 0–100% as the app loads.
+  // The splash stays up until the fill actually reaches 100; it must NOT unmount the moment
+  // the 1.5s timer fires, or the fill jumps from 82% straight to the home screen.
+  const splashProgressRef = useRef(0);
+  const splashProgressShownRef = useRef(-1);
+  const [splashProgress, setSplashProgress] = useState(0);
+  const [splashComplete, setSplashComplete] = useState(false);
+  useEffect(() => {
+    // NOTE: do NOT use showBlockingSplash here — it is declared below this effect,
+    // and the dep array is evaluated during render, so referencing it throws a
+    // "Cannot access before initialization" error that blanks the whole app.
+    const showing = isLoading || showSplash || supabaseAuthLoading;
+    if (showing && splashComplete) {
+      // Splash re-triggered after completing (e.g. auth re-check) — start the fill over.
+      splashProgressRef.current = 0;
+      splashProgressShownRef.current = -1;
+      setSplashComplete(false);
+      setSplashProgress(0);
+    }
+    if (splashComplete) return;
+    let raf;
+    const tick = () => {
+      const gatesOpen = !isLoading && !showSplash && !supabaseAuthLoading;
+      const target = gatesOpen ? 100 : (!isLoading && !supabaseAuthLoading) ? 82 : !isLoading ? 58 : 30;
+      const cur = splashProgressRef.current;
+      const next = Math.min(target, cur + Math.max((target - cur) * 0.07, 0.15));
+      splashProgressRef.current = next;
+      const rounded = Math.round(next);
+      if (rounded !== splashProgressShownRef.current) {
+        splashProgressShownRef.current = rounded;
+        setSplashProgress(rounded);
+      }
+      if (next >= 100) { setSplashComplete(true); return; }
+      if (next < target) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isLoading, showSplash, supabaseAuthLoading, splashComplete]);
 
   // Reschedule local (push) notifications when app loads and any reminder is on
   useEffect(() => {
@@ -2773,11 +2844,16 @@ const PepTalk = () => {
       .sort((a, b) => getEntryDateTime(b) - getEntryDateTime(a))[0];
     const plan = titrationPlans.find((item) => item.medication === medicationName);
     const currentStep = plan ? getCurrentTitrationDose(plan) : null;
+    // Titration steps are weekly totals — prefill the per-shot dose on a
+    // split protocol (2mg/week Sat/Wed = 1mg per shot), not the weekly total.
+    const titrationPerDose = currentStep && isSplitSchedule(existing)
+      ? getTitrationSplitView(Number(currentStep.dose), currentStep.unit, getSplitDosesPerWeek(existing))?.perDose
+      : null;
     const medication = MEDICATIONS.find((item) => item.name === medicationName);
     setProtocolEditorMed(medicationName);
     setProtocolDraft({
       medication: medicationName,
-      dose: existing?.dose ?? currentStep?.dose ?? lastEntry?.dose ?? '',
+      dose: existing?.dose ?? titrationPerDose ?? currentStep?.dose ?? lastEntry?.dose ?? '',
       unit: existing?.unit || currentStep?.unit || lastEntry?.unit || 'mg',
       route: existing?.route || lastEntry?.route || 'SubQ',
       scheduleType: existing?.scheduleType || 'recurring',
@@ -3877,45 +3953,24 @@ const wipeAllData = () => {
         .filter(e => e.type === schedule.medication)
         .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date));
       const lastInjection = medicationInjections[0];
-      let nextDate;
-
-      if (schedule.scheduleType === 'specific_days' && schedule.specificDays?.length > 0) {
-        // Next injection = next calendar day that is one of the scheduled weekdays
-        const specificDays = schedule.specificDays;
-        let start = new Date(today);
-        start.setHours(0, 0, 0, 0);
-        if (lastInjection) {
-          const lastDayStr = toCalendarDay(lastInjection.date);
-          const lastDayOfWeek = parseLocalDate(lastDayStr).getDay();
-          if (lastDayStr === todayStr && specificDays.includes(lastDayOfWeek)) {
-            start.setDate(start.getDate() + 1);
-          }
-        }
-        for (let i = 0; i < 8; i++) {
-          const d = new Date(start);
-          d.setDate(start.getDate() + i);
-          d.setHours(0, 0, 0, 0);
-          if (specificDays.includes(d.getDay())) {
-            nextDate = d;
-            break;
-          }
-        }
-        if (!nextDate) {
-          nextDate = new Date(today);
-          nextDate.setDate(today.getDate() + 7);
-        }
-      } else {
-        if (lastInjection) {
-          nextDate = parseLocalDate(lastInjection.date);
-          nextDate.setDate(nextDate.getDate() + (schedule.frequencyDays ?? 7));
-        } else {
-          nextDate = new Date(today);
-        }
-        nextDate.setHours(0, 0, 0, 0);
+      // Next dose from the shared split-dosing helper: for specific_days it is
+      // the next scheduled weekday on/after today (skipping today when today's
+      // dose is already logged); intervalDays is the real gap to that dose
+      // (Sat→Wed = 4, Wed→Sat = 3), not a flat 7 days.
+      const nextDoseCalc = getNextDoseForSchedule(schedule, {
+        today,
+        lastInjectionDate: lastInjection ? toCalendarDay(lastInjection.date) : null,
+      });
+      let nextDate = nextDoseCalc.nextDate;
+      if (!nextDate) {
+        nextDate = new Date(today);
+        nextDate.setDate(today.getDate() + 7);
       }
+      nextDate.setHours(0, 0, 0, 0);
 
       const daysUntil = Math.round((nextDate - today) / msPerDay);
 
+      const splitTotal = getSplitWeeklyTotal(schedule);
       upcoming.push({
         medication: schedule.medication,
         dose: schedule.dose,
@@ -3926,7 +3981,13 @@ const wipeAllData = () => {
         nextDate,
         daysUntil,
         isOverdue: daysUntil < 0,
-        isDueToday: daysUntil === 0
+        isDueToday: daysUntil === 0,
+        isSplit: nextDoseCalc.isSplit,
+        dosesPerWeek: nextDoseCalc.dosesPerWeek,
+        intervalDays: nextDoseCalc.intervalDays,
+        weeklyTotalDose: splitTotal?.perWeek ?? null,
+        weeklyTotalUnit: splitTotal?.unit ?? null,
+        splitLabel: formatSplitLabel(schedule),
       });
     });
 
@@ -4034,6 +4095,28 @@ const wipeAllData = () => {
     }
     const lastStep = plan.steps[plan.steps.length - 1];
     return { step: plan.steps.length, dose: lastStep.dose, unit: lastStep.unit, weeksRemaining: 0, nextDose: null, completed: true };
+  };
+
+  // Titration steps are WEEKLY TOTALS. For a split protocol, the step's
+  // per-shot dose is weeklyTotal / dosesPerWeek (2mg/week Sat/Wed = 1mg/shot).
+  // Comparing a single 1mg logged shot against a 2mg step would wrongly say
+  // "behind schedule", so every titration display goes through this view.
+  const getTitrationSplitViewForMed = (plan, medName) => {
+    const current = plan ? getCurrentTitrationDose(plan) : null;
+    if (!current) return null;
+    const schedule = schedules.find((item) => item.medication === medName);
+    const dosesPerWeek = getSplitDosesPerWeek(schedule);
+    if (!dosesPerWeek) return { ...current, isSplit: false };
+    const split = getTitrationSplitView(Number(current.dose), current.unit, dosesPerWeek);
+    if (!split) return { ...current, isSplit: false };
+    return {
+      ...current,
+      isSplit: true,
+      dosesPerWeek,
+      weeklyTotal: split.weeklyTotal,
+      perDose: split.perDose,
+      splitLabel: `${split.perDose}${current.unit} × ${dosesPerWeek}/wk = ${split.weeklyTotal}${current.unit}/wk`,
+    };
   };
 
   const getSummaryChartData = (maxWeeks = 0) => {
@@ -4654,8 +4737,10 @@ const wipeAllData = () => {
   };
 
   // Get current phase based on hours since injection (medication-specific first, then category fallback)
-  const getCurrentPhase = (hoursAgo, category, medName) => {
-    const timeline = (medName && MEDICATION_PHASE_TIMELINES[medName]) || PHASE_TIMELINES[category];
+  // overrideTimeline: for split dosing, the timeline is compressed so its span
+  // ends at the real gap to the next dose (see getSplitScaledTimeline).
+  const getCurrentPhase = (hoursAgo, category, medName, overrideTimeline = null) => {
+    const timeline = overrideTimeline || (medName && MEDICATION_PHASE_TIMELINES[medName]) || PHASE_TIMELINES[category];
     if (!timeline) return null;
     
     // Find which phase we're in based on hours elapsed
@@ -4726,17 +4811,12 @@ const wipeAllData = () => {
       const rawLevel = refDoseMg > 0 ? (totalRemainingMg / refDoseMg) * 100 : 0;
       const currentLevel = Math.min(1000, rawLevel);
       
-      // Get current phase from timeline (medication-specific first, then category)
-      const currentPhase = getCurrentPhase(hoursAgo, medication.category, medication.name);
-      const timeline = (medName && MEDICATION_PHASE_TIMELINES[medName]) || PHASE_TIMELINES[medication.category];
-
-      // Fallback to simple phase if timeline not available
-      let phase = currentPhase ? currentPhase.name : 'Active';
-      let phaseColor = currentPhase ? currentPhase.color : 'text-gold-400';
-
-      // Calculate next injection time
+      // Calculate next injection time first: for split dosing the phase timeline
+      // is compressed to the real gap to the next shot (Sat→Wed = 96h, not 168h),
+      // so Trough lands right before the next split dose instead of day 6–7.
       const schedule = schedules.find(s => s.medication === medName);
       let nextInjection = null;
+      let nextIntervalHours = null;
       if (schedule) {
         const lastDay = toCalendarDay(lastInjection.date);
         const nextDate = lastDay ? new Date(parseLocalDate(lastDay)) : null;
@@ -4758,8 +4838,22 @@ const wipeAllData = () => {
             nextDate.setHours(hour, minute, 0, 0);
           }
           nextInjection = nextDate;
+          const interval = getIntervalToNextDose(schedule, lastDay);
+          if (interval?.intervalHours) nextIntervalHours = interval.intervalHours;
         }
       }
+      const splitTotal = getSplitWeeklyTotal(schedule);
+      const baseTimeline = (medName && MEDICATION_PHASE_TIMELINES[medName]) || PHASE_TIMELINES[medication.category];
+      const timeline = isSplitSchedule(schedule) && nextIntervalHours
+        ? getSplitScaledTimeline(baseTimeline, nextIntervalHours)
+        : baseTimeline;
+
+      // Get current phase from timeline (medication-specific first, then category)
+      const currentPhase = getCurrentPhase(hoursAgo, medication.category, medication.name, timeline);
+
+      // Fallback to simple phase if timeline not available
+      let phase = currentPhase ? currentPhase.name : 'Active';
+      let phaseColor = currentPhase ? currentPhase.color : 'text-gold-400';
 
       insights.push({
         medication: medName,
@@ -4776,6 +4870,11 @@ const wipeAllData = () => {
         lastUnit: lastInjection.unit,
         hoursAgo: hoursAgo.toFixed(1),
         nextInjection,
+        nextIntervalHours,
+        isSplit: isSplitSchedule(schedule),
+        splitLabel: formatSplitLabel(schedule),
+        weeklyTotalDose: splitTotal?.perWeek ?? null,
+        weeklyTotalUnit: splitTotal?.unit ?? null,
         effectProfile: (medName && MEDICATION_EFFECT_PROFILES[medName]) || EFFECT_PROFILES[medication.category]
       });
     });
@@ -4975,7 +5074,11 @@ const wipeAllData = () => {
       ? new Date(firstDoseAt)
       : new Date(now.getTime() - (requestedDays || 30) * 24 * 60 * 60 * 1000);
     const chartStart = rangeStart < firstDoseAt ? new Date(firstDoseAt) : rangeStart;
-    const futureHours = Math.max(24, Math.min(72, (medication.defaultSchedule || 1) * 24));
+    // Project the level curve to the next dose, not a flat 72h: for split
+    // dosing the next shot can be 96h out (Sat→Wed), past the old cap.
+    const detailScheduleEarly = schedules.find((item) => item.medication === medName);
+    const detailInterval = detailScheduleEarly ? getIntervalToNextDose(detailScheduleEarly, toCalendarDay(entries[entries.length - 1].date)) : null;
+    const futureHours = Math.max(24, Math.min(120, Math.max((medication.defaultSchedule || 1) * 24, (detailInterval?.intervalHours || 0) + 12)));
     const chartEnd = new Date(now.getTime() + futureHours * 60 * 60 * 1000);
     const spanDays = Math.max(1, (chartEnd - chartStart) / (24 * 60 * 60 * 1000));
     const stepHours = spanDays <= 10 ? 2 : spanDays <= 40 ? 6 : spanDays <= 100 ? 18 : 36;
@@ -5056,6 +5159,7 @@ const wipeAllData = () => {
       nextDoseAt.setHours(hour, minute, 0, 0);
     }
 
+    const detailSplitTotal = getSplitWeeklyTotal(schedule);
     return {
       medication,
       entries: [...entries].reverse(),
@@ -5068,6 +5172,11 @@ const wipeAllData = () => {
       currentRemaining: points.find((point) => point.timestamp === now.getTime())?.actualMg || 0,
       blendConversionComplete,
       paused: Boolean(schedule?.paused),
+      isSplit: isSplitSchedule(schedule),
+      splitLabel: formatSplitLabel(schedule),
+      weeklyTotalDose: detailSplitTotal?.perWeek ?? null,
+      weeklyTotalUnit: detailSplitTotal?.unit ?? null,
+      nextIntervalDays: detailInterval?.intervalDays ?? null,
     };
   };
 
@@ -5182,11 +5291,20 @@ const wipeAllData = () => {
   };
 
   // Phase label for a given day based on hours since last injection (Rising → Peak → Falling → Trough)
-  // Trough = right before next dose; for weekly drugs with ~6–7 day half-life, that's day 6–7
-  const getPhaseLabelForDay = (hoursSinceInjection, med, isInjectionDay) => {
+  // Trough = right before next dose; for weekly drugs with ~6–7 day half-life, that's day 6–7.
+  // nextIntervalHours: for split dosing, the real gap to the next shot — trough
+  // is the last 15% of that gap, not day 6–7 (which would fall after the next dose).
+  const getPhaseLabelForDay = (hoursSinceInjection, med, isInjectionDay, nextIntervalHours = null) => {
     if (isInjectionDay && hoursSinceInjection < 24) return 'Injection';
     const peak = med.peakHours || 24;
     const halfLife = med.halfLife || 168;
+    if (nextIntervalHours && Number.isFinite(nextIntervalHours) && nextIntervalHours > 0 && nextIntervalHours < 168) {
+      const { peakEndHours, troughStartHours } = getSplitPhaseThresholds({ intervalHours: nextIntervalHours, peakHours: peak, halfLife });
+      if (hoursSinceInjection <= peak * 0.8) return 'Rising';
+      if (hoursSinceInjection <= peakEndHours) return 'Peak';
+      if (hoursSinceInjection <= troughStartHours) return 'Falling';
+      return 'Trough';
+    }
     if (hoursSinceInjection <= peak * 0.8) return 'Rising';
     if (hoursSinceInjection <= peak * 2) return 'Peak';           // Peak through ~day 2–4 for weekly drugs
     if (hoursSinceInjection <= halfLife * 0.85) return 'Falling'; // Falling until ~day 5–6
@@ -5293,10 +5411,25 @@ const wipeAllData = () => {
           ? (timeForRow - lastInjDate.getTime()) / (1000 * 60 * 60)
           : 0;
         const isInjectionDay = injectionMeds.has(med.name);
-        const phaseFromTimeline = getCurrentPhase(hoursSinceInjection, med.category, med.name);
+        // Split dosing: compress the phase timeline to the real gap to the next
+        // shot, so Trough lands right before it instead of on day 6–7.
+        const chartSchedule = schedules.find((item) => item.medication === med.name);
+        let chartNextIntervalHours = null;
+        let chartTimeline = null;
+        if (chartSchedule && isSplitSchedule(chartSchedule) && lastDayStr) {
+          const chartInterval = getIntervalToNextDose(chartSchedule, lastDayStr);
+          if (chartInterval?.intervalHours) {
+            chartNextIntervalHours = chartInterval.intervalHours;
+            chartTimeline = getSplitScaledTimeline(
+              (med.name && MEDICATION_PHASE_TIMELINES[med.name]) || PHASE_TIMELINES[med.category],
+              chartNextIntervalHours,
+            );
+          }
+        }
+        const phaseFromTimeline = getCurrentPhase(hoursSinceInjection, med.category, med.name, chartTimeline);
         row.phaseByMed[med.name] = (isInjectionDay && hoursSinceInjection < 24)
           ? 'Injection'
-          : (phaseFromTimeline ? phaseFromTimeline.name : getPhaseLabelForDay(hoursSinceInjection, med, isInjectionDay));
+          : (phaseFromTimeline ? phaseFromTimeline.name : getPhaseLabelForDay(hoursSinceInjection, med, isInjectionDay, chartNextIntervalHours));
       });
       row.injectionMedNames = Array.from(injectionMeds);
       row.totalActiveMg = totalActiveMg;
@@ -5382,10 +5515,19 @@ const wipeAllData = () => {
       const specificDays = schedule.scheduleType === 'specific_days' && schedule.specificDays?.length
         ? schedule.specificDays
         : null;
+      const splitTotal = getSplitWeeklyTotal(schedule);
+      const splitFields = {
+        isSplit: isSplitSchedule(schedule),
+        dosesPerWeek: getSplitDosesPerWeek(schedule),
+        weeklyTotalDose: splitTotal?.perWeek ?? null,
+        weeklyTotalUnit: splitTotal?.unit ?? null,
+        splitLabel: formatSplitLabel(schedule),
+      };
 
       if (specificDays?.includes(todayDate.getDay())) {
         rows.push({
           medication: schedule.medication,
+          ...splitFields,
           status: todayEntry ? 'done' : todayAction?.status === 'skipped' ? 'skipped' : 'due',
           preferredTime: actionTime,
           dose,
@@ -5412,6 +5554,7 @@ const wipeAllData = () => {
           if (!fulfilled) {
             rows.push({
               medication: schedule.medication,
+              ...splitFields,
               status: 'overdue',
               preferredTime,
               dose,
@@ -5431,6 +5574,7 @@ const wipeAllData = () => {
       if (todayEntry || upcoming?.isDueToday || upcoming?.isOverdue) {
         rows.push({
           medication: schedule.medication,
+          ...splitFields,
           status: todayEntry ? 'done' : todayAction?.status === 'skipped' ? 'skipped' : upcoming?.isOverdue ? 'overdue' : 'due',
           preferredTime: actionTime,
           dose,
@@ -5453,14 +5597,70 @@ const wipeAllData = () => {
   const todayDoseRows = getTodayDoseRows();
 
   // PepTalk 5.0 — next-dose countdown hero data (read-only, derived from existing rows)
-  const nextDose = todayDoseRows.find((row) => row.status === 'due')
-    || todayDoseRows.find((row) => !['done', 'skipped'].includes(row.status))
-    || null;
-  const nextDoseInfo = (() => {
+  // The hero is a swipeable carousel over today's pending doses; the lower
+  // "Today's schedule" list was removed as redundant (Nov 28).
+  const [heroDoseIndex, setHeroDoseIndex] = useState(0);
+  const heroDoseDragRef = useRef(null);
+  const [heroDoseDx, setHeroDoseDx] = useState(0);
+  const heroDoses = todayDoseRows.filter((row) => !['done', 'skipped'].includes(row.status));
+  const heroDose = heroDoses.length > 0 ? heroDoses[Math.min(heroDoseIndex, heroDoses.length - 1)] : null;
+  const onHeroDoseSwipeStart = (e) => { heroDoseDragRef.current = { startX: e.clientX, dx: 0 }; };
+  const onHeroDoseSwipeMove = (e) => {
+    const drag = heroDoseDragRef.current;
+    if (!drag || heroDoses.length < 2) return;
+    drag.dx = e.clientX - drag.startX;
+    setHeroDoseDx(drag.dx);
+  };
+  const onHeroDoseSwipeEnd = () => {
+    const drag = heroDoseDragRef.current;
+    heroDoseDragRef.current = null;
+    setHeroDoseDx(0);
+    if (!drag || heroDoses.length < 2) return;
+    if (drag.dx <= -50) setHeroDoseIndex((i) => (i + 1) % heroDoses.length);
+    else if (drag.dx >= 50) setHeroDoseIndex((i) => (i - 1 + heroDoses.length) % heroDoses.length);
+  };
+  // Nothing due today (e.g. Saturday's split dose is logged, next is Wednesday):
+  // fall back to the earliest upcoming dose so the hero counts down to it
+  // instead of going blank / "All doses done".
+  const nextDose = heroDose
+    || (() => {
+      const upcoming = [...upcomingInjections]
+        .filter((item) => item.daysUntil >= 0)
+        .sort((a, b) => a.daysUntil - b.daysUntil)[0];
+      return upcoming ? { ...upcoming, status: 'upcoming' } : null;
+    })();
+  const getNextDoseInfo = (dose) => {
+    const nextDose = dose;
     if (!nextDose) return null;
     if (nextDose.status === 'overdue') {
       const d = nextDose.overdueDays || 0;
       return { big: d > 0 ? `${d}d` : 'Now', label: d > 0 ? `${d} day${d === 1 ? '' : 's'} overdue — take it when you can` : 'Overdue — take it when you can', progress: 100 };
+    }
+    if (nextDose.status === 'upcoming') {
+      const days = Math.max(0, nextDose.daysUntil ?? 0);
+      const dateLabel = nextDose.nextDate instanceof Date && !Number.isNaN(nextDose.nextDate.getTime())
+        ? nextDose.nextDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+        : 'Next dose';
+      // Progress = time elapsed since the last logged dose, over the real gap
+      // to the next one (3–4 days for Sat/Wed split), not a flat 7 days.
+      let progress = 0;
+      const lastEntry = injectionEntries
+        .filter((entry) => entry.type === nextDose.medication)
+        .sort((a, b) => getEntryDateTime(b) - getEntryDateTime(a))[0];
+      if (lastEntry && nextDose.nextDate) {
+        const lastAt = getEntryDateTime(lastEntry);
+        const [th, tm] = String(nextDose.preferredTime || '09:00').split(':').map(Number);
+        const target = new Date(nextDose.nextDate);
+        target.setHours(Number.isFinite(th) ? th : 9, Number.isFinite(tm) ? tm : 0, 0, 0);
+        const total = target.getTime() - lastAt.getTime();
+        if (total > 0) progress = Math.min(100, Math.max(0, Math.round(((Date.now() - lastAt.getTime()) / total) * 100)));
+      }
+      return {
+        big: dateLabel,
+        label: days === 0 ? 'Due today' : `in ${days} day${days === 1 ? '' : 's'}${nextDose.splitLabel ? ` · ${nextDose.splitLabel}` : ''}`,
+        progress,
+        isFuture: true,
+      };
     }
     const [hh, mm] = String(nextDose.preferredTime || '09:00').split(':').map(Number);
     const now = new Date();
@@ -5478,7 +5678,17 @@ const wipeAllData = () => {
       label: `until ${formatDoseTime(nextDose.preferredTime)}`,
       progress: doseMin > 0 ? Math.min(100, Math.max(0, Math.round((dayMin / doseMin) * 100))) : 0,
     };
-  })();
+  };
+  const nextDoseInfo = getNextDoseInfo(nextDose);
+
+  // "What's next" on Today: plain-words window for a phase's hour range.
+  const formatPhaseWindow = ([minH, maxH]) => {
+    if (maxH === 999 || maxH == null) return `Day ${Math.max(1, Math.ceil(minH / 24))}+`;
+    if (minH === 0 && maxH <= 24) return 'First 24 hours';
+    const startDay = Math.floor(minH / 24) + 1;
+    const endDay = Math.ceil(maxH / 24);
+    return startDay === endDay ? `Day ${startDay}` : `Days ${startDay}–${endDay}`;
+  };
 
   const setTodayDoseAction = (row, status) => {
     const today = getTodayLocal();
@@ -5571,6 +5781,9 @@ const wipeAllData = () => {
         saveData('health-vials', previousVials);
       }
     });
+    if (doseTakenTimerRef.current) clearTimeout(doseTakenTimerRef.current);
+    setDoseTakenFlash({ med: row.medication, dose: row.dose, unit: row.unit || 'mg', key: Date.now() });
+    doseTakenTimerRef.current = setTimeout(() => setDoseTakenFlash(null), 1900);
   };
   const measurementStats = getMeasurementStats();
 
@@ -5606,60 +5819,48 @@ const wipeAllData = () => {
   };
 
   const showBlockingSplash = isLoading || showSplash || (supabaseConfigured && supabaseAuthLoading);
+  const splashP = splashProgress / 100;
   const splashSubtitle = isLoading ? 'Loading your data...' : supabaseAuthLoading ? 'Checking session…' : 'Loading your data...';
   const showOfflineBanner = supabaseConfigured && !isOnline;
   const showSyncFailBanner = supabaseConfigured && isOnline && user && !!backgroundSyncError;
 
-  if (showBlockingSplash) {
+  if (showBlockingSplash || (splashProgress < 100 && !splashComplete)) {
     return (
       <div className="min-h-screen flex items-center justify-center overflow-hidden bg-[var(--bg-base)]">
         <div className="text-center relative">
-          {/* Outer glow ring */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="splash-ring w-48 h-48 rounded-full border-2 border-accent/30" />
+          <div className="relative mx-auto mb-4 splash-fill-wrap">
+            <svg viewBox="0 0 200 320" className="mx-auto h-72 w-auto" role="img" aria-label="PepTalk loading">
+              <defs>
+                <linearGradient id="splashFillGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#FFB020" />
+                  <stop offset="1" stopColor="#FF5C1F" />
+                </linearGradient>
+                <clipPath id="splashDropClip">
+                  <path d="M100 120 C 100 120 34 210 30 232 A66 66 0 0 0 166 232 C 162 210 100 120 100 120 Z" />
+                </clipPath>
+              </defs>
+              {/* Syringe — empties as the droplet fills */}
+              <rect x="91" y="24" width="18" height="62" rx="5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
+              <rect x="94" y={27 + 56 * splashP} width="12" height={56 * (1 - splashP)} rx="3" fill="url(#splashFillGrad)" />
+              <rect x="98.5" y={27 + 56 * splashP - 20} width="3" height="20" fill="rgba(255,255,255,0.6)" />
+              <rect x="90" y={27 + 56 * splashP - 25} width="20" height="5" rx="2.5" fill="rgba(255,255,255,0.75)" />
+              <rect x="98.5" y="86" width="3" height="22" fill="rgba(255,255,255,0.6)" />
+              {splashProgress < 100 && <circle className="splash-drip" cx="100" cy="114" r="4" fill="#FFB020" />}
+              {/* Droplet — fills 0–100% with load progress */}
+              <g clipPath="url(#splashDropClip)">
+                <rect x="0" y={298 - 178 * splashP} width="200" height={178 * splashP} fill="url(#splashFillGrad)" />
+              </g>
+              <path d="M100 120 C 100 120 34 210 30 232 A66 66 0 0 0 166 232 C 162 210 100 120 100 120 Z" fill="none" stroke="#FF5C1F" strokeWidth="3" strokeLinejoin="round" />
+              <path className={splashProgress >= 100 ? 'splash-pulse-line splash-pulse-line--done' : 'splash-pulse-line'} d="M56 232 L68 232 L77 210 L91 254 L102 222 L110 232 L144 232" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </div>
-          <div className="relative mb-6 splash-icon-wrap">
-            <div className="absolute inset-0 bg-accent/25 blur-3xl rounded-full splash-glow" />
-            <div className="absolute inset-0 rounded-full border border-accent/20 splash-ring-inner" />
-            <Activity className="h-24 w-24 text-gold-400 mx-auto relative splash-float" strokeWidth={1.5} />
-          </div>
-          <h1 className="text-4xl font-bold text-white mb-2 tracking-tight splash-title">PepTalk</h1>
-          <p className="text-gold-400 text-sm font-medium splash-subtitle">{splashSubtitle}</p>
-          <div className="flex justify-center gap-1 mt-4 splash-dots">
-            <span className="w-2 h-2 rounded-full bg-accent/60 splash-dot" style={{ animationDelay: '0s' }} />
-            <span className="w-2 h-2 rounded-full bg-accent/60 splash-dot" style={{ animationDelay: '0.2s' }} />
-            <span className="w-2 h-2 rounded-full bg-accent/60 splash-dot" style={{ animationDelay: '0.4s' }} />
-          </div>
+          <h1 className="text-4xl font-bold text-white mb-1 tracking-tight splash-title">PepTalk</h1>
+          <p className="text-gold-400 text-2xl font-bold splash-pct tabular-nums">{splashProgress}%</p>
+          <p className="text-gold-400 text-sm font-medium splash-subtitle mt-1">{splashSubtitle}</p>
         </div>
         <style>{`
-          .splash-glow {
-            animation: splash-glow 2.5s ease-in-out infinite;
-          }
-          @keyframes splash-glow {
-            0%, 100% { opacity: 0.6; transform: scale(1); }
-            50% { opacity: 1; transform: scale(1.15); }
-          }
-          .splash-ring {
-            animation: splash-ring 3s linear infinite;
-          }
-          @keyframes splash-ring {
-            from { transform: rotate(0deg); opacity: 0.4; }
-            50% { opacity: 0.8; }
-            to { transform: rotate(360deg); opacity: 0.4; }
-          }
-          .splash-ring-inner {
-            animation: splash-ring-inner 4s linear infinite reverse;
-          }
-          @keyframes splash-ring-inner {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-          }
-          .splash-float {
-            animation: splash-float 2.5s ease-in-out infinite;
-          }
-          @keyframes splash-float {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(-12px) scale(1.05); }
+          .splash-fill-wrap {
+            animation: splash-fade 0.4s ease-out both;
           }
           .splash-title {
             animation: splash-title 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
@@ -5668,6 +5869,9 @@ const wipeAllData = () => {
             from { opacity: 0; transform: translateY(16px) scale(0.92); }
             to { opacity: 1; transform: translateY(0) scale(1); }
           }
+          .splash-pct {
+            animation: splash-fade 0.5s ease-out 0.4s both;
+          }
           .splash-subtitle {
             animation: splash-subtitle 0.6s ease-out 0.5s both;
           }
@@ -5675,19 +5879,29 @@ const wipeAllData = () => {
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
           }
-          .splash-dots {
-            animation: splash-fade 0.5s ease-out 0.7s both;
-          }
-          .splash-dot {
-            animation: splash-dot-bounce 1.2s ease-in-out infinite;
-          }
-          @keyframes splash-dot-bounce {
-            0%, 100% { transform: translateY(0); opacity: 0.6; }
-            50% { transform: translateY(-4px); opacity: 1; }
-          }
           @keyframes splash-fade {
             from { opacity: 0; }
             to { opacity: 1; }
+          }
+          .splash-drip {
+            animation: splash-drip 1.1s ease-in infinite;
+          }
+          @keyframes splash-drip {
+            0% { transform: translateY(0); opacity: 1; }
+            70% { opacity: 1; }
+            100% { transform: translateY(12px); opacity: 0; }
+          }
+          .splash-pulse-line {
+            stroke-dasharray: 170;
+            stroke-dashoffset: 170;
+            opacity: 0;
+          }
+          .splash-pulse-line--done {
+            opacity: 1;
+            animation: splash-pulse-draw .5s ease-out forwards;
+          }
+          @keyframes splash-pulse-draw {
+            to { stroke-dashoffset: 0; }
           }
         `}</style>
       </div>
@@ -5707,9 +5921,7 @@ const wipeAllData = () => {
         )}
         <div className="w-full max-w-md ui-card p-6 border border-cyan-500/25">
           <div className="text-center mb-6">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-accent/15 border border-accent/30 mb-3">
-              <Activity className="h-8 w-8 text-gold-400" strokeWidth={1.5} />
-            </div>
+            <img src="logo.png" alt="PepTalk" className="h-14 w-14 rounded-2xl object-cover mx-auto mb-3" />
             <h1 className="text-2xl font-bold text-white tracking-tight">PepTalk</h1>
             <p className="text-gray-400 text-sm mt-2">Sign in to sync across devices, or use the app on this device only without an account.</p>
           </div>
@@ -5815,8 +6027,14 @@ const wipeAllData = () => {
       {/* Success Celebration Popup */}
       {showCelebration && (
         <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
+          <div className="celebration-burst" aria-hidden>
+            {[...Array(14)].map((_, i) => <span key={i} className={`confetti confetti--${i}`} />)}
+          </div>
           <div className="animate-celebrate bg-gradient-to-r from-accent to-gold-600 text-gray-900 px-8 py-4 rounded-2xl shadow-2xl shadow-accent/40 pointer-events-auto transform scale-110">
-            <div className="text-2xl font-bold text-center">{celebrationMessage}</div>
+            <div className="flex items-center justify-center gap-2">
+              <Trophy className="h-6 w-6 shrink-0" />
+              <div className="text-2xl font-bold text-center">{celebrationMessage}</div>
+            </div>
           </div>
         </div>
       )}
@@ -6139,6 +6357,72 @@ const wipeAllData = () => {
           0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.2); }
           50% { box-shadow: 0 0 12px 2px rgba(248, 113, 113, 0.2); }
         }
+
+        /* Directional page slides — content slides in from the side you came from */
+        .tab-slide-fwd { animation: tab-slide-fwd .3s cubic-bezier(.2,.8,.2,1); }
+        @keyframes tab-slide-fwd {
+          from { opacity: 0; transform: translateX(28px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        .tab-slide-back { animation: tab-slide-back .3s cubic-bezier(.2,.8,.2,1); }
+        @keyframes tab-slide-back {
+          from { opacity: 0; transform: translateX(-28px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Dose-taken flash — ember wash + drawing check + rising particles, over the Next dose hero */
+        .dose-flash { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255,92,31,.32) 0%, rgba(16,13,11,.72) 75%); animation: dose-flash-in .22s ease-out, dose-flash-out .35s ease-in 1.55s forwards; }
+        @keyframes dose-flash-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes dose-flash-out { to { opacity: 0; } }
+        .dose-flash__inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+        .dose-flash__check { width: 76px; height: 76px; }
+        .dose-flash__ring { fill: none; stroke: #FF5C1F; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 176; stroke-dashoffset: 176; animation: dose-check-draw .5s ease-out .1s forwards; }
+        .dose-flash__tick { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 42; stroke-dashoffset: 42; animation: dose-check-draw .35s ease-out .45s forwards; }
+        @keyframes dose-check-draw { to { stroke-dashoffset: 0; } }
+        .dose-flash__text { color: #fff; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; animation: dose-text-pop .4s cubic-bezier(.34,1.56,.64,1) .25s both; }
+        .dose-flash__sub { color: rgba(255,255,255,.75); font-size: 12px; font-weight: 500; animation: dose-text-pop .4s cubic-bezier(.34,1.56,.64,1) .32s both; }
+        @keyframes dose-text-pop { from { opacity: 0; transform: scale(.6) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .dose-particle { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; border-radius: 9999px; z-index: 1; animation: dose-particle 1.05s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes dose-particle { from { opacity: 1; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.35); } }
+        .dose-particle--0 { --dx: -72px; --dy: -88px; animation-delay: .02s; background: #FF5C1F; }
+        .dose-particle--1 { --dx: -38px; --dy: -102px; animation-delay: .08s; background: #FFB020; }
+        .dose-particle--2 { --dx: 0px; --dy: -110px; animation-delay: .04s; background: #fff; }
+        .dose-particle--3 { --dx: 38px; --dy: -102px; animation-delay: .1s; background: #FF5C1F; }
+        .dose-particle--4 { --dx: 72px; --dy: -88px; animation-delay: .06s; background: #FFB020; }
+        .dose-particle--5 { --dx: -84px; --dy: -30px; animation-delay: .12s; background: #FFB020; }
+        .dose-particle--6 { --dx: 84px; --dy: -30px; animation-delay: .09s; background: #FF5C1F; }
+        .dose-particle--7 { --dx: -60px; --dy: 42px; animation-delay: .14s; background: #fff; }
+        .dose-particle--8 { --dx: 60px; --dy: 42px; animation-delay: .11s; background: #FFB020; }
+        .dose-particle--9 { --dx: 0px; --dy: 64px; animation-delay: .16s; background: #FF5C1F; }
+
+        /* Goal-achieved celebration — confetti burst behind the message */
+        .celebration-burst { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+        .confetti { position: absolute; left: 50%; top: 50%; width: 8px; height: 12px; border-radius: 2px; animation: confetti-fall 1.7s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes confetti-fall {
+          0% { opacity: 1; transform: translate(-50%, -50%) rotate(0deg); }
+          100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), 140px) rotate(var(--rot)); }
+        }
+        .confetti--0 { --dx: -160px; --rot: -420deg; animation-delay: 0s; background: #FF5C1F; }
+        .confetti--1 { --dx: -130px; --rot: 300deg; animation-delay: .06s; background: #FFB020; }
+        .confetti--2 { --dx: -100px; --rot: -260deg; animation-delay: .03s; background: #fff; }
+        .confetti--3 { --dx: -70px; --rot: 480deg; animation-delay: .09s; background: #FFB020; }
+        .confetti--4 { --dx: -40px; --rot: -300deg; animation-delay: .02s; background: #FF5C1F; }
+        .confetti--5 { --dx: -12px; --rot: 240deg; animation-delay: .12s; background: #FFB020; }
+        .confetti--6 { --dx: 16px; --rot: -480deg; animation-delay: .05s; background: #fff; }
+        .confetti--7 { --dx: 44px; --rot: 360deg; animation-delay: .08s; background: #FF5C1F; }
+        .confetti--8 { --dx: 72px; --rot: -240deg; animation-delay: .04s; background: #FFB020; }
+        .confetti--9 { --dx: 100px; --rot: 420deg; animation-delay: .1s; background: #fff; }
+        .confetti--10 { --dx: 128px; --rot: -360deg; animation-delay: .07s; background: #FF5C1F; }
+        .confetti--11 { --dx: 156px; --rot: 300deg; animation-delay: .13s; background: #FFB020; }
+        .confetti--12 { --dx: -180px; --rot: 540deg; animation-delay: .11s; background: #fff; }
+        .confetti--13 { --dx: 180px; --rot: -540deg; animation-delay: .14s; background: #FF5C1F; }
+
+        /* Achieved weight milestones breathe with a soft ember glow */
+        .goal-achieved { animation: goal-glow 2.2s ease-in-out infinite; border-radius: 8px; padding: 2px 4px; margin: -2px -4px; }
+        @keyframes goal-glow {
+          0%, 100% { background: rgba(255,92,31,.07); box-shadow: 0 0 0 0 rgba(255,92,31,0); }
+          50% { background: rgba(255,92,31,.16); box-shadow: 0 0 14px 2px rgba(255,92,31,.20); }
+        }
       `}</style>
       
       <div className="app-frame max-w-2xl mx-auto">
@@ -6150,7 +6434,7 @@ const wipeAllData = () => {
             <div className="min-w-0">
               <h1 className="font-display text-[1.5rem] font-bold text-white tracking-tight">PepTalk</h1>
               <p className="page-context text-xs mt-0.5 font-medium">
-                {activeTab === 'summary' ? 'Today' : activeTab === 'weight' ? 'Progress' : activeTab === 'protocols' ? 'Protocol' : activeTab === 'insights' ? 'Progress · analysis' : activeTab === 'injections' ? 'Dose history' : 'More'}
+                {activeTab === 'summary' ? 'Today' : activeTab === 'weight' ? 'Progress' : activeTab === 'protocols' ? 'Protocol' : activeTab === 'insights' ? 'Insights' : activeTab === 'injections' ? 'Dose history' : activeTab === 'journal' ? 'Journal' : activeTab === 'goals' ? 'Goals' : 'More'}
               </p>
             </div>
           </div>
@@ -6194,22 +6478,75 @@ const wipeAllData = () => {
 
         {/* SUMMARY TAB */}
         {(activeTab === 'summary' || activeTab === 'cycles') && (
-          <div key="summary" className="space-y-4 tab-enter">
+          <div key="summary" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
+            {/* Today — slim date header; the dose work lives in the hero below */}
+            <header className="px-1 pt-1">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-400">Today</p>
+                  <h2 className="mt-1 text-[28px] font-semibold leading-tight text-white">
+                    {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                  </h2>
+                  <p className="mt-1 text-xs text-gray-500">{heroDoses.length > 0 ? `${heroDoses.length} dose${heroDoses.length === 1 ? '' : 's'} due today` : todayDoseRows.length > 0 ? 'All doses done' : 'Nothing scheduled today'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('weight'); setShowAddForm(true); }}
+                  className="shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-xs font-medium text-gray-300 hover:bg-white/[0.08]"
+                >
+                  <Scale className="mr-1.5 inline h-3.5 w-3.5" />Log weight
+                </button>
+              </div>
+            </header>
+
+
+
             {/* PepTalk 5.0 — next-dose countdown hero */}
             {todayDoseRows.length > 0 && nextDose && nextDoseInfo && (
-              <section className="pt5-next-dose">
+              <section className="pt5-next-dose relative overflow-hidden" style={{ transform: heroDoseDx ? `translateX(${Math.max(-80, Math.min(80, heroDoseDx))}px)` : undefined, transition: heroDoseDx ? 'none' : 'transform 200ms ease-out', touchAction: 'pan-y' }} onPointerDown={onHeroDoseSwipeStart} onPointerMove={onHeroDoseSwipeMove} onPointerUp={onHeroDoseSwipeEnd} onPointerCancel={onHeroDoseSwipeEnd}>
+                {doseTakenFlash && (
+                  <div key={doseTakenFlash.key} className="dose-flash" aria-hidden>
+                    <div className="dose-flash__inner">
+                      <svg className="dose-flash__check" viewBox="0 0 64 64">
+                        <circle className="dose-flash__ring" cx="32" cy="32" r="28" />
+                        <path className="dose-flash__tick" d="M20 33 L29 42 L45 24" />
+                      </svg>
+                      <div className="dose-flash__text">Logged</div>
+                      <div className="dose-flash__sub">{doseTakenFlash.med} · {doseTakenFlash.dose}{doseTakenFlash.unit}</div>
+                    </div>
+                    {[...Array(10)].map((_, i) => <span key={i} className={`dose-particle dose-particle--${i}`} />)}
+                  </div>
+                )}
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="pt5-eyebrow">Next dose</p>
                     <div className="pt5-next-dose__count mt-2">{nextDoseInfo.big}</div>
                     <p className="mt-1 text-[11px] font-medium" style={{ color: '#FFC9A8' }}>{nextDoseInfo.label}</p>
                   </div>
-                  <button type="button" onClick={() => markTodayDoseTaken(nextDose)} className="pt5-next-dose__taken shrink-0 rounded-xl px-4 py-2.5 text-xs">Mark taken</button>
+                  <button type="button" onClick={() => (nextDose.status === 'upcoming' ? openProtocolEditor(nextDose.medication) : markTodayDoseTaken(nextDose))} className="pt5-next-dose__taken shrink-0 rounded-xl px-4 py-2.5 text-xs">{nextDose.status === 'upcoming' ? 'View protocol' : 'Mark taken'}</button>
                 </div>
                 <div className="mt-3">
                   <p className="pt5-next-dose__med">{nextDose.medication}</p>
-                  <p className="pt5-next-dose__dose">{formatTodayDose(nextDose)} · {formatDoseTime(nextDose.preferredTime)}</p>
+                  <p className="pt5-next-dose__dose">{formatTodayDose(nextDose)} · {formatDoseTime(nextDose.preferredTime)}{nextDose.splitLabel ? ` · ${nextDose.splitLabel}` : ''}</p>
                 </div>
+                {heroDoses.length > 1 && (
+                  <div className="mt-3 flex items-center gap-2">
+                    <span className="text-[11px] font-medium text-gray-400">{Math.min(heroDoseIndex, heroDoses.length - 1) + 1} of {heroDoses.length} due</span>
+                    <span className="flex items-center gap-1.5">
+                      {heroDoses.map((row, i) => (
+                        <button key={row.medication} type="button" aria-label={`Show ${row.medication}`} onClick={() => setHeroDoseIndex(i)} className={`h-1.5 rounded-full transition-all ${i === Math.min(heroDoseIndex, heroDoses.length - 1) ? 'w-4 bg-white' : 'w-1.5 bg-white/30'}`} />
+                      ))}
+                    </span>
+                    <span className="text-[11px] text-gray-500">Swipe for the next dose</span>
+                  </div>
+                )}
+                {heroDose && (
+                  <div className="mt-3 flex items-center gap-2">
+                    <button type="button" onClick={() => setTodayDoseAction(nextDose, 'later')} className="text-[11px] font-medium text-violet-300 hover:text-violet-200">Take 1h later</button><span className="text-gray-700">•</span>
+                    <button type="button" onClick={() => setTodayDoseAction(nextDose, 'skipped')} className="text-[11px] font-medium text-gray-500 hover:text-gray-300">Skip today</button><span className="text-gray-700">•</span>
+                    <button type="button" onClick={() => openTodayDoseForm(nextDose)} className="text-[11px] font-medium text-gray-500 hover:text-gold-400">Details</button>
+                  </div>
+                )}
                 <div className="pt5-next-dose__bar mt-4"><div style={{ width: `${nextDoseInfo.progress}%` }} /></div>
                 <div className="pt5-weight-strip">
                   <div>
@@ -6223,6 +6560,59 @@ const wipeAllData = () => {
                 </div>
               </section>
             )}
+            {/* What's next — phases + symptoms for the dose in the hero above (follows the swipe) */}
+            {nextDose && nextDoseInfo && (() => {
+              const medName = nextDose.medication;
+              const med = MEDICATIONS.find((m) => m.name === medName);
+              const baseTimeline = (medName && MEDICATION_PHASE_TIMELINES[medName]) || (med?.category && PHASE_TIMELINES[med.category]);
+              const schedule = schedules.find((s) => s.medication === medName);
+              const interval = schedule ? getIntervalToNextDose(schedule, getTodayLocal()) : null;
+              const timeline = isSplitSchedule(schedule) && interval?.intervalHours ? getSplitScaledTimeline(baseTimeline, interval.intervalHours) : baseTimeline;
+              const byDay = TYPICAL_SIDE_EFFECTS_BY_DAY[medName];
+              if (!timeline && !byDay) return null;
+              return (
+                <section className="ui-card p-4">
+                  <p className="pt5-eyebrow">What's next</p>
+                  <h3 className="mt-1 text-base font-semibold text-white">After your {medName} dose</h3>
+                  <p className="mt-0.5 text-xs text-gray-500">The phases you'll move through before the next one — and what could show up along the way.</p>
+                  {timeline && (
+                    <div className="mt-3 space-y-2">
+                      {timeline.phases.map((phase) => (
+                        <div key={phase.name} className="flex gap-3 rounded-xl border border-white/[0.06] bg-black/15 p-3">
+                          <span className="mt-0.5 text-base leading-none">{phase.icon}</span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="text-sm font-semibold text-white">{phase.name}</span>
+                              <span className="text-[11px] text-gray-500">{formatPhaseWindow(phase.hours)}</span>
+                            </div>
+                            <p className="mt-0.5 text-xs text-gray-400">{phase.description}</p>
+                            {phase.whatToExpect?.[0] && <p className="mt-1 text-xs text-gray-300">{phase.whatToExpect[0]}</p>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {byDay && (
+                    <div className="mt-4">
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500">Symptoms that could happen</p>
+                      <div className="mt-2 space-y-2.5">
+                        {byDay.map(({ day, effects }, i) => (
+                          <div key={i}>
+                            <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-gray-500">{day}</div>
+                            <div className="flex flex-wrap gap-1">
+                              {effects.map((ef) => (
+                                <span key={ef} className="rounded bg-slate-700/60 px-2 py-0.5 text-xs text-gray-300">{ef}</span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <p className="mt-3 text-[11px] text-gray-600">Reference patterns, not a prediction — what you actually log is what matters. Note any symptoms when you mark a dose taken.</p>
+                </section>
+              );
+            })()}
             {todayDoseRows.length > 0 && !nextDose && (
               <section className="pt5-next-dose">
                 <p className="pt5-eyebrow">Today</p>
@@ -6240,83 +6630,58 @@ const wipeAllData = () => {
                 </div>
               </section>
             )}
-            {/* Today — the primary daily action surface */}
-            <section className="ui-hero-panel overflow-hidden">
-              <div className="ui-hero-panel__wash" aria-hidden />
-              <div className="ui-hero-panel__top-bar" aria-hidden />
-              <div className="ui-hero-panel__body">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold-400">Today</p>
-                    <h2 className="mt-1 text-xl font-semibold text-white">
-                      {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-                    </h2>
-                    <p className="mt-1 text-xs text-gray-500">Your full dose schedule, in time order.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => { setActiveTab('weight'); setShowAddForm(true); }}
-                    className="shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-xs font-medium text-gray-300 hover:bg-white/[0.08]"
-                  >
-                    <Scale className="mr-1.5 inline h-3.5 w-3.5" />Log weight
-                  </button>
-                </div>
-
-                {todayDoseRows.length > 0 ? (
-                  <div className="mt-5 space-y-4">
-                    {[
-                      ['Schedule', todayDoseRows.filter((row) => !['done', 'skipped'].includes(row.status))],
-                      ['Completed', todayDoseRows.filter((row) => ['done', 'skipped'].includes(row.status))],
-                    ].filter(([, rows]) => rows.length > 0).map(([group, rows]) => (
-                      <div key={group}>
-                        <div className="mb-2 flex items-center justify-between"><p className="pt5-eyebrow" style={group === 'Completed' ? { color: '#A89A8C' } : undefined}>{group === 'Schedule' ? "Today's schedule" : group}</p><span className="text-[10px] text-gray-600">{rows.length}</span></div>
-                        <div className={group === 'Schedule' ? 'pt5-timeline-list space-y-2.5' : 'space-y-2'}>
-                          {rows.map((row) => {
-                            const color = getMedicationColor(row.medication);
-                            const isDone = row.status === 'done';
-                            const isSkipped = row.status === 'skipped';
-                            const isOverdue = row.status === 'overdue';
-                            return (
-                              <div key={`${row.medication}-${row.status}`} style={{ '--pt5-med-color': color }} className={`pt5-dose-row rounded-2xl border p-3.5 transition-all ${isOverdue ? 'pt5-dose-row--overdue border-rose-400/25 bg-rose-500/[0.07]' : isDone ? 'pt5-dose-row--done border-emerald-400/15 bg-emerald-500/[0.05]' : isSkipped ? 'pt5-dose-row--skipped border-white/[0.05] bg-white/[0.025] opacity-70' : 'border-white/[0.07] bg-black/15'}`}>
-                                <div className="flex items-center gap-3">
-                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}1f` }}>
-                                    {isDone ? <CheckCircle className="h-5 w-5 text-emerald-400" /> : isSkipped ? <X className="h-5 w-5 text-gray-500" /> : <Syringe className="h-5 w-5" style={{ color }} />}
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2"><h3 className="truncate text-sm font-semibold text-white">{row.medication}</h3>{isOverdue && <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300">Overdue</span>}{row.action?.status === 'later' && <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-300">Later</span>}</div>
-                                    <p className="mt-0.5 text-xs font-medium text-gray-300">{formatTodayDose(row)}</p>
-                                    <p className="mt-0.5 text-[11px] text-gray-500">{isDone ? `Taken ${formatDoseTime(row.entry?.time)}` : isSkipped ? 'Skipped today' : isOverdue ? `${row.overdueDays} day${row.overdueDays === 1 ? '' : 's'} late` : formatDoseTime(row.preferredTime)}</p>
-                                  </div>
-                                  {isDone ? <button type="button" onClick={() => openTodayDoseForm(row)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Edit</button> : isSkipped ? <button type="button" onClick={() => setTodayDoseAction(row, null)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Restore</button> : <button type="button" onClick={() => markTodayDoseTaken(row)} className="pt5-taken-btn shrink-0 rounded-xl bg-accent px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-[0_5px_20px_rgba(255,92,31,.45)]">Taken</button>}
-                                </div>
-                                {!isDone && !isSkipped && <div className="mt-2.5 flex items-center gap-2"><button type="button" onClick={() => setTodayDoseAction(row, 'later')} className="text-[11px] font-medium text-violet-300 hover:text-violet-200">Take 1h later</button><span className="text-gray-700">•</span><button type="button" onClick={() => setTodayDoseAction(row, 'skipped')} className="text-[11px] font-medium text-gray-500 hover:text-gray-300">Skip today</button><span className="text-gray-700">•</span><button type="button" onClick={() => openTodayDoseForm(row)} className="text-[11px] font-medium text-gray-500 hover:text-gold-400">Details</button></div>}
+            {todayDoseRows.some((row) => ['done', 'skipped'].includes(row.status)) ? (
+              <div className="mt-5 space-y-4">
+                {[
+                  ['Completed', todayDoseRows.filter((row) => ['done', 'skipped'].includes(row.status))],
+                ].filter(([, rows]) => rows.length > 0).map(([group, rows]) => (
+                  <div key={group}>
+                    <div className="mb-2 flex items-center justify-between"><p className="pt5-eyebrow" style={group === 'Completed' ? { color: '#A89A8C' } : undefined}>{group === 'Schedule' ? "Today's schedule" : group}</p><span className="text-[10px] text-gray-600">{rows.length}</span></div>
+                    <div className={group === 'Schedule' ? 'pt5-timeline-list space-y-2.5' : 'space-y-2'}>
+                      {rows.map((row) => {
+                        const color = getMedicationColor(row.medication);
+                        const isDone = row.status === 'done';
+                        const isSkipped = row.status === 'skipped';
+                        const isOverdue = row.status === 'overdue';
+                        return (
+                          <div key={`${row.medication}-${row.status}`} style={{ '--pt5-med-color': color }} className={`pt5-dose-row rounded-2xl border p-3.5 transition-all ${isOverdue ? 'pt5-dose-row--overdue border-rose-400/25 bg-rose-500/[0.07]' : isDone ? 'pt5-dose-row--done border-emerald-400/15 bg-emerald-500/[0.05]' : isSkipped ? 'pt5-dose-row--skipped border-white/[0.05] bg-white/[0.025] opacity-70' : 'border-white/[0.07] bg-black/15'}`}>
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}1f` }}>
+                                {isDone ? <CheckCircle className="h-5 w-5 text-emerald-400" /> : isSkipped ? <X className="h-5 w-5 text-gray-500" /> : <Syringe className="h-5 w-5" style={{ color }} />}
                               </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2"><h3 className="truncate text-sm font-semibold text-white">{row.medication}</h3>{isOverdue && <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300">Overdue</span>}{row.action?.status === 'later' && <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-300">Later</span>}</div>
+                                <p className="mt-0.5 text-xs font-medium text-gray-300">{formatTodayDose(row)}</p>
+                                <p className="mt-0.5 text-[11px] text-gray-500">{isDone ? `Taken ${formatDoseTime(row.entry?.time)}` : isSkipped ? 'Skipped today' : isOverdue ? `${row.overdueDays} day${row.overdueDays === 1 ? '' : 's'} late` : formatDoseTime(row.preferredTime)}</p>
+                              </div>
+                              {isDone ? <button type="button" onClick={() => openTodayDoseForm(row)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Edit</button> : isSkipped ? <button type="button" onClick={() => setTodayDoseAction(row, null)} className="shrink-0 rounded-xl px-3 py-2 text-xs font-medium text-gray-400 hover:bg-white/[0.05] hover:text-white">Restore</button> : <button type="button" onClick={() => markTodayDoseTaken(row)} className="pt5-taken-btn shrink-0 rounded-xl bg-accent px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-[0_5px_20px_rgba(255,92,31,.45)]">Taken</button>}
+                            </div>
+                            {!isDone && !isSkipped && <div className="mt-2.5 flex items-center gap-2"><button type="button" onClick={() => setTodayDoseAction(row, 'later')} className="text-[11px] font-medium text-violet-300 hover:text-violet-200">Take 1h later</button><span className="text-gray-700">•</span><button type="button" onClick={() => setTodayDoseAction(row, 'skipped')} className="text-[11px] font-medium text-gray-500 hover:text-gray-300">Skip today</button><span className="text-gray-700">•</span><button type="button" onClick={() => openTodayDoseForm(row)} className="text-[11px] font-medium text-gray-500 hover:text-gold-400">Details</button></div>}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                ) : (
-                  <div className="mt-5 rounded-2xl border border-green-400/15 bg-green-500/[0.05] p-4 text-center">
-                    <CheckCircle className="mx-auto h-6 w-6 text-green-400" />
-                    <p className="mt-2 text-sm font-semibold text-white">Nothing scheduled today</p>
-                    <p className="mt-1 text-xs text-gray-500">Your next scheduled dose will appear here.</p>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => { setActiveTab('injections'); setShowAddForm(true); }}
-                  className="mt-3 w-full rounded-xl border border-dashed border-white/[0.09] py-2.5 text-xs font-medium text-gray-500 hover:border-gold-400/30 hover:text-gold-400"
-                >
-                  <Plus className="mr-1.5 inline h-3.5 w-3.5" />Log an unscheduled dose
-                </button>
-                <button type="button" onClick={() => { setActiveTab('protocols'); setActiveMoreSection('tools'); setActiveToolSection('schedule'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="mt-2 w-full py-2 text-xs font-medium text-gray-500 hover:text-gold-400">
-                  Manage or add protocols
-                </button>
+                ))}
               </div>
-            </section>
+            ) : todayDoseRows.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-green-400/15 bg-green-500/[0.05] p-4 text-center">
+                <CheckCircle className="mx-auto h-6 w-6 text-green-400" />
+                <p className="mt-2 text-sm font-semibold text-white">Nothing scheduled today</p>
+                <p className="mt-1 text-xs text-gray-500">Your next scheduled dose will appear here.</p>
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => { setActiveTab('injections'); setShowAddForm(true); }}
+              className="mt-3 w-full rounded-xl border border-dashed border-white/[0.09] py-2.5 text-xs font-medium text-gray-500 hover:border-gold-400/30 hover:text-gold-400"
+            >
+              <Plus className="mr-1.5 inline h-3.5 w-3.5" />Log an unscheduled dose
+            </button>
+            <button type="button" onClick={() => { setActiveTab('protocols'); setActiveMoreSection('tools'); setActiveToolSection('schedule'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="mt-2 w-full py-2 text-xs font-medium text-gray-500 hover:text-gold-400">
+              Manage or add protocols
+            </button>
 
             <section className="pt-today-quick grid grid-cols-2 gap-2">
               <button type="button" onClick={() => { setActiveTab('weight'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 text-left hover:bg-white/[0.05]">
@@ -6779,7 +7144,7 @@ const wipeAllData = () => {
                                     ? `${daysTo} day${daysTo !== 1 ? 's' : ''}`
                                     : `${weeksTo.toFixed(1)} week${weeksTo >= 2 ? 's' : ''}`;
                                 return (
-                                  <li key={idx} className="flex items-center gap-2">
+                                  <li key={idx} className={`flex items-center gap-2 ${isAchieved ? 'goal-achieved' : ''}`}>
                                     {isAchieved ? (
                                       <CheckCircle className="h-3 w-3 text-green-500 flex-shrink-0" />
                                     ) : (
@@ -6829,7 +7194,7 @@ const wipeAllData = () => {
                 <div className="ui-card p-4 md:col-span-2">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="text-white font-semibold flex items-center gap-2"><Bell className="h-4 w-4 text-gold-400" />Upcoming Injections</h3>
-                    <button type="button" onClick={() => { setActiveTab('more'); setActiveMoreSection('tools'); setActiveToolSection('notifications'); }} className="text-gold-400 hover:text-gold-300 text-xs font-medium flex items-center gap-1">
+                    <button type="button" onClick={() => { setActiveTab('more'); setActiveMoreSection('settings'); }} className="text-gold-400 hover:text-gold-300 text-xs font-medium flex items-center gap-1">
                       <Bell className="h-3.5 w-3" />Remind me
                     </button>
                   </div>
@@ -6880,19 +7245,21 @@ const wipeAllData = () => {
                   const med = MEDICATIONS.find(m => m.name === p.medication);
                   return med && (med.category === 'GLP-1' || med.category === 'GLP-1/GIP' || med.category === 'Triple Agonist');
                 }).map(plan => {
-                  const current = getCurrentTitrationDose(plan);
+                  // Steps are weekly totals; on a split protocol the
+                  // per-shot dose is weeklyTotal / dosesPerWeek.
+                  const current = getTitrationSplitViewForMed(plan, plan.medication);
                   if (!current) return null;
-                  
+
                   // Get last actual injection
                   const lastInjection = injectionEntries
                     .filter(inj => inj.type === plan.medication)
                     .sort((a, b) => parseLocalDate(b.date) - parseLocalDate(a.date))[0];
-                  
+
                   if (!lastInjection) return null;
-                  
-                  // Compare last injection to recommended dose
+
+                  // Compare last injection to recommended dose (per shot when split)
                   const lastDose = parseFloat(lastInjection.dose);
-                  const recommendedDose = parseFloat(current.dose);
+                  const recommendedDose = current.isSplit ? parseFloat(current.perDose) : parseFloat(current.dose);
                   const isOnTrack = lastDose === recommendedDose;
                   const isBehind = lastDose < recommendedDose;
                   const isAhead = lastDose > recommendedDose;
@@ -6917,10 +7284,10 @@ const wipeAllData = () => {
                         <div className="bg-slate-700/50 rounded-lg p-3">
                           <div className="text-gray-400 text-xs mb-1">Recommended Dose</div>
                           <div className="text-2xl font-bold text-violet-400">
-                            {current.dose}{current.unit}
+                            {current.isSplit ? `${current.weeklyTotal}${current.unit}/wk` : `${current.dose}${current.unit}`}
                           </div>
                           <div className="text-gray-500 text-xs mt-1">
-                            Step {current.step} of {plan.steps.length}
+                            Step {current.step} of {plan.steps.length}{current.isSplit ? ` · ${current.perDose}${current.unit} per shot` : ''}
                           </div>
                         </div>
                       </div>
@@ -6936,7 +7303,7 @@ const wipeAllData = () => {
                           className="w-full rounded-lg p-3 text-center text-sm bg-accent/20 text-gold-400 hover:bg-accent/30 transition-colors border border-accent/30"
                         >
                           <div className="font-medium">Ready to increase?</div>
-                          <div className="text-xs mt-1">Plan next dose at {current.dose}{current.unit}</div>
+                          <div className="text-xs mt-1">Plan next dose at {current.isSplit ? `${current.perDose}${current.unit} per shot (${current.weeklyTotal}${current.unit}/wk)` : `${current.dose}${current.unit}`}</div>
                           <div className="text-xs text-gold-400/70 mt-1">Tap to view titration plan →</div>
                         </button>
                       ) : (
@@ -6952,7 +7319,7 @@ const wipeAllData = () => {
                       {/* Next Step Preview */}
                       {current.nextDose && !current.completed && (
                         <div className="mt-2 text-xs text-gray-400 text-center">
-                          Next: {current.nextDose.dose}{current.nextDose.unit} in {current.weeksRemaining} weeks
+                          Next: {current.isSplit ? `${Math.round((Number(current.nextDose.dose) / current.dosesPerWeek) * 100) / 100}${current.nextDose.unit} per shot (${current.nextDose.dose}${current.nextDose.unit}/wk)` : `${current.nextDose.dose}${current.nextDose.unit}`} in {current.weeksRemaining} weeks
                         </div>
                       )}
                     </div>
@@ -6966,7 +7333,7 @@ const wipeAllData = () => {
               <div className="ui-card p-4">
                 <h3 className="text-white font-medium mb-3 flex items-center gap-2"><TrendingUp className="h-4 w-4 text-violet-400" />Titration Progress</h3>
                 {titrationPlans.map(plan => {
-                  const current = getCurrentTitrationDose(plan);
+                  const current = getTitrationSplitViewForMed(plan, plan.medication);
                   if (!current) return null;
                   return (
                     <div key={plan.id} className="rounded-xl p-3 mb-2 border border-white/[0.04] bg-slate-700/40">
@@ -6975,13 +7342,13 @@ const wipeAllData = () => {
                         {current.completed && <span className="text-xs bg-green-500/20 text-green-500 px-2 py-1 rounded">Complete</span>}
                       </div>
                       <div className="flex items-center gap-2">
-                        <div className="text-2xl font-bold" style={{ color: getMedicationColor(plan.medication) }}>{current.dose}{current.unit}</div>
-                        {current.nextDose && <span className="text-gray-400 text-sm">→ {current.nextDose.dose}{current.nextDose.unit} in {current.weeksRemaining} weeks</span>}
+                        <div className="text-2xl font-bold" style={{ color: getMedicationColor(plan.medication) }}>{current.isSplit ? `${current.weeklyTotal}${current.unit}/wk` : `${current.dose}${current.unit}`}</div>
+                        {current.nextDose && <span className="text-gray-400 text-sm">→ {current.isSplit ? `${Math.round((Number(current.nextDose.dose) / current.dosesPerWeek) * 100) / 100}${current.nextDose.unit} per shot (${current.nextDose.dose}${current.nextDose.unit}/wk)` : `${current.nextDose.dose}${current.nextDose.unit}`} in {current.weeksRemaining} weeks</span>}
                       </div>
                       <div className="mt-2 bg-slate-600 rounded-full h-2">
                         <div className="h-2 rounded-full bg-accent" style={{ width: `${(current.step / plan.steps.length) * 100}%` }}></div>
                       </div>
-                      <div className="text-gray-400 text-xs mt-1">Step {current.step} of {plan.steps.length}</div>
+                      <div className="text-gray-400 text-xs mt-1">Step {current.step} of {plan.steps.length}{current.isSplit ? ` · ${current.weeklyTotal}${current.unit}/wk total, ${current.perDose}${current.unit} per shot` : ''}</div>
                     </div>
                   );
                 })}
@@ -6994,7 +7361,7 @@ const wipeAllData = () => {
 
         {/* INSIGHTS TAB */}
         {activeTab === 'insights' && (
-          <div key="insights" className="space-y-4 tab-enter">
+          <div key="insights" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="flex items-end justify-between gap-3 pb-1">
               {insightsExpandedMed ? (
                 <button type="button" onClick={() => setInsightsExpandedMed(null)} className="inline-flex items-center gap-2 text-left text-sm font-medium text-gray-300 hover:text-white">
@@ -7675,6 +8042,9 @@ const wipeAllData = () => {
                       {insight.nextInjection && (
                         <span className="text-gray-400 text-xs">Next: {new Date(insight.nextInjection).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
                       )}
+                      {insight.isSplit && insight.splitLabel && (
+                        <span className="text-gold-400/80 text-xs">· Split · {insight.splitLabel}</span>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -7800,6 +8170,11 @@ const wipeAllData = () => {
                               <div><div className="text-[10px] uppercase tracking-wider text-gray-500">Adherence</div><div className="mt-1 text-sm font-semibold text-white">{detail.adherence}%</div></div>
                               <div><div className="text-[10px] uppercase tracking-wider text-gray-500">Next</div><div className="mt-1 text-sm font-semibold text-white leading-tight">{nextLabel}</div></div>
                             </div>
+                            {detail.isSplit && detail.splitLabel && (
+                              <p className="border-t border-white/[0.07] bg-black/10 px-4 py-2.5 text-[11px] leading-relaxed text-gray-400">
+                                Split dosing · {detail.splitLabel} — levels decay on the {detail.nextIntervalDays ?? '3–4'}-day gap to the next shot, not a 7-day week.
+                              </p>
+                            )}
                           </div>
 
                           <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] overflow-hidden">
@@ -7976,7 +8351,7 @@ const wipeAllData = () => {
           const visibleHistoryRows = showAllWeightHistory ? historyRows : historyRows.slice(0, 5);
           const formatDelta = (value) => value == null || Number.isNaN(value) ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
           return (
-          <div key="weight-dashboard" className="space-y-4 tab-enter">
+          <div key="weight-dashboard" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="flex items-end justify-between gap-3 px-1">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-white">Weight</h2>
@@ -8098,7 +8473,7 @@ const wipeAllData = () => {
 
         {/* Legacy weight tools are retained in data but no longer displayed on this focused page. */}
         {false && activeTab === 'weight' && (
-          <div key="weight" className="space-y-4 tab-enter">
+          <div key="weight" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="ui-card p-4">
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 text-sm">Height (for BMI)</span>
@@ -8419,7 +8794,7 @@ const wipeAllData = () => {
 
         {/* INJECTIONS TAB */}
         {activeTab === 'injections' && (
-          <div key="injections" className="space-y-4 tab-enter">
+          <div key="injections" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="flex items-center justify-between gap-3">
               <div><h2 className="text-xl font-bold tracking-tight text-white">Doses</h2><p className="mt-0.5 text-xs text-gray-500">Log administrations and review dose history.</p></div>
               <button type="button" onClick={() => { setActiveTab('protocols'); setActiveMoreSection('tools'); setActiveToolSection('schedule'); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.035] px-3 text-xs font-medium text-gray-200"><Layers className="h-4 w-4 text-gold-400" /> Protocols</button>
@@ -8711,7 +9086,7 @@ const wipeAllData = () => {
               </div>
             )}
 
-            <div className="ui-card overflow-hidden">
+            <div id="dose-history" className="ui-card overflow-hidden">
               <div className="flex items-center justify-between gap-3 p-4 border-b border-white/[0.06]">
                 <div>
                   <h3 className="text-white font-semibold">Dose history</h3>
@@ -8824,7 +9199,7 @@ const wipeAllData = () => {
 
         {/* JOURNAL TAB — promoted from More for quick access to feelings & side effects */}
         {activeTab === 'journal' && (
-          <div key="journal" className="space-y-4 tab-enter">
+          <div key="journal" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             {showAddForm && (
               <div className="ui-hero-panel">
                 <div className="ui-hero-panel__wash" aria-hidden />
@@ -8937,7 +9312,7 @@ const wipeAllData = () => {
 
         {/* GOALS — goal-first peptide education (curated); not medical advice */}
         {activeTab === 'goals' && (
-          <div key="goals" className="space-y-4 tab-enter">
+          <div key="goals" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="text-center pb-1">
               <h2 className="text-xl font-bold text-white tracking-tight flex items-center justify-center gap-2">
                 <Sparkles className="h-6 w-6 text-accent" />
@@ -9361,16 +9736,24 @@ const wipeAllData = () => {
 
         {/* MORE TAB */}
         {(activeTab === 'more' || activeTab === 'protocols') && (
-          <div key="more" className="space-y-4 tab-enter">
+          <div key="more" className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             {activeTab === 'more' && (
-            <div className="menu-3d more-menu grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5">
+            <div className="menu-3d more-menu grid grid-cols-1 gap-2 p-2.5">
               {[
-                { id: 'profile', icon: User, label: 'Profile' },
-                { id: 'doses', icon: Syringe, label: 'Doses' },
-                { id: 'calendar', icon: CalendarDays, label: 'Calendar' },
-                { id: 'tools', icon: Wrench, label: 'Tools' },
-                { id: 'labs', icon: Activity, label: 'Labs' },
-                { id: 'help', icon: HelpCircle, label: 'Help' }
+                { id: 'profile', icon: User, title: 'Account & backup', subtitle: 'Cloud, profile and preferences' },
+                { id: 'settings', icon: Settings, title: 'Settings', subtitle: 'Notifications & preferences' },
+                { id: 'doses', icon: Syringe, title: 'History', subtitle: 'Dose administrations and edits' },
+                { id: 'calendar', icon: CalendarDays, title: 'Calendar', subtitle: 'Agenda, month and adherence' },
+                { id: 'tools', icon: Wrench, title: 'Tools', subtitle: Capacitor.isNativePlatform() ? 'Titration, vials & data' : 'Calculators, vials & data' },
+                { id: 'labs', icon: Activity, title: 'Labs', subtitle: 'Bloodwork history and trends' },
+                { id: 'help', icon: HelpCircle, title: 'Help', subtitle: 'Version, changelog and support' },
+                { id: 'body', icon: Ruler, title: 'Body', subtitle: 'Measurements and progress photos' },
+                { id: 'daily', icon: UtensilsCrossed, title: 'Daily', subtitle: 'Meals and hydration' },
+                { id: 'wellness', icon: Moon, title: 'Wellness', subtitle: 'Sleep and steps' },
+                { id: 'glucose', icon: Droplet, title: 'Glucose', subtitle: 'Blood sugar and A1C' },
+                { id: 'journal', icon: BookOpen, title: 'Journal', subtitle: 'Mood, energy and notes' },
+                { id: 'goals', icon: Target, title: 'Goals', subtitle: 'Goal guide and clinician tips' },
+                { id: 'applehealth', icon: HeartPulse, title: 'Apple Health', subtitle: 'Live sync & imports' }
               ].map(section => (
                 <button
                   key={section.id}
@@ -9379,14 +9762,43 @@ const wipeAllData = () => {
                     if (section.id === 'doses') {
                       setActiveTab('injections');
                       setShowAddForm(false);
+                      // The Doses page renders after the tab switch; scroll twice so the
+                      // history list is reached even if the first pass runs before render.
+                      const scrollToHistory = () => { document.getElementById('dose-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+                      setTimeout(scrollToHistory, 150);
+                      setTimeout(scrollToHistory, 500);
+                      return;
+                    }
+                    if (section.id === 'journal' || section.id === 'goals') {
+                      setActiveTab(section.id);
+                      setShowAddForm(false);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                       return;
                     }
+                    if (section.id === 'applehealth') {
+                      setActiveMoreSection('tools');
+                      setActiveToolSection('data');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      return;
+                    }
+                    if (section.id === 'tools') {
+                      if (activeToolSection === 'schedule') setActiveToolSection(Capacitor.isNativePlatform() ? 'titration' : 'calculator');
+                      if (activeMoreSection === 'tools') { setActiveMoreSection(null); return; }
+                      setActiveMoreSection('tools');
+                      return;
+                    }
+                    // Tap an open section again to close it.
+                    if (activeMoreSection === section.id) { setActiveMoreSection(null); return; }
                     setActiveMoreSection(section.id);
                   }}
-                  className={`menu-3d-item more-menu-item min-h-16 flex items-center gap-3 py-3 px-3 font-medium text-sm ${activeMoreSection === section.id ? 'menu-3d-item-active' : ''}`}
+                  className={`menu-3d-item more-menu-item min-h-[58px] grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-2.5 px-3 text-left ${activeMoreSection === section.id ? 'menu-3d-item-active' : ''}`}
                 >
-                  <span className="more-menu-icon"><section.icon className="h-4 w-4 flex-shrink-0" /></span><span>{section.label}</span>
+                  <span className="more-menu-icon"><section.icon className="h-4 w-4 flex-shrink-0" /></span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold text-white leading-tight">{section.title}</span>
+                    <span className="block text-[11px] text-gray-400 leading-snug mt-0.5">{section.subtitle}</span>
+                  </span>
+                  <span aria-hidden="true" className="text-gray-500 text-xl leading-none">›</span>
                 </button>
               ))}
             </div>
@@ -9782,18 +10194,16 @@ const wipeAllData = () => {
           <div className="space-y-4">
             {/* Tool Section Selector - 3D */}
             {activeTab !== 'protocols' && (
-            <div className="menu-3d tool-menu flex p-1.5 overflow-x-auto">
+            <div className="menu-3d tool-menu flex flex-col gap-1 p-1.5">
               {[
                 { id: 'calculator', label: 'Calculators' }, 
-                { id: 'schedule', label: 'Protocols' },
                 { id: 'titration', label: 'Titration' }, 
-                { id: 'notifications', label: 'Notifications' },
                 { id: 'vials', label: 'Vials' },
                 { id: 'data', label: 'Data' }
-              ].map(section => (
+              ].filter(section => section.id !== 'calculator' || !Capacitor.isNativePlatform()).map(section => (
                 <button key={section.id} onClick={() => setActiveToolSection(section.id)}
-                  className={`menu-3d-item tool-menu-item flex-1 whitespace-nowrap px-4 py-2.5 text-sm font-medium ${activeToolSection === section.id ? 'menu-3d-item-active' : ''}`}>
-                  {section.label}
+                  className={`menu-3d-item tool-menu-item w-full flex items-center justify-between min-h-12 px-4 py-3 text-left text-sm font-medium ${activeToolSection === section.id ? 'menu-3d-item-active' : ''}`}>
+                  <span>{section.label}</span><span aria-hidden="true" className="text-gray-500">›</span>
                 </button>
               ))}
             </div>
@@ -9802,7 +10212,9 @@ const wipeAllData = () => {
             {/* Calculators Section */}
             {activeToolSection === 'calculator' && (
               <>
-                <div className="ui-card p-4">
+                {/* Reconstitution calculator is web-only: Apple (Guideline 1.4.2)
+                    doesn't allow drug dosage calculators in iPhone apps. */}
+                {!Capacitor.isNativePlatform() && (<div className="ui-card p-4">
                   <h3 className="text-white font-medium mb-3 flex items-center gap-2"><Activity className="h-5 w-5 text-green-500" />Reconstitution Calculator</h3>
                   <div className="mb-3">
                     <label className="text-gray-400 text-sm block mb-1">Calculate</label>
@@ -9875,7 +10287,13 @@ const wipeAllData = () => {
                       </div>
                     )}
                   </div>
+                </div>)}
+                {Capacitor.isNativePlatform() && (
+                <div className="ui-card p-4">
+                  <h3 className="text-white font-medium mb-2">Reconstitution calculator</h3>
+                  <p className="text-gray-400 text-sm">Dosage calculators are available on the web version of PepTalk. Apple doesn&apos;t allow them in iPhone apps, so this one is hidden here.</p>
                 </div>
+                )}
 
                 <div className="ui-card p-4">
                   <h3 className="text-white font-medium mb-4 flex items-center gap-2"><Activity className="h-5 w-5 text-gold-400" />Calorie / TDEE Calculator</h3>
@@ -9991,11 +10409,17 @@ const wipeAllData = () => {
 
                 {schedules.length > 0 && (
                   <div className="ui-card p-4">
-                    <h3 className="text-white font-medium mb-3">Your protocols</h3>
+                    <h3 className="text-white font-medium mb-1">Your protocols</h3>
+                    <p className="mb-3 text-[11px] text-gray-500">Swipe left on a protocol to delete it.</p>
                     <div className="space-y-2">
-                      {schedules.map(schedule => (
-                        <div key={schedule.id} style={{ '--pt5-med-color': getMedicationColor(schedule.medication) }} className={`pt5-protocol-row flex items-center justify-between gap-3 rounded-xl border p-3 ${schedule.paused ? 'pt5-protocol-row--paused border-white/[0.05] bg-slate-800/35 opacity-70' : 'border-white/[0.06] bg-slate-700/40'}`}>
-                          <button type="button" onClick={() => openProtocolEditor(schedule.medication)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      {schedules.map(schedule => {
+                        const isSwiped = swipedScheduleId === schedule.id;
+                        const isDragging = swipeDragRef.current.id === schedule.id;
+                        const offset = isSwiped ? -84 : (isDragging ? swipeDx : 0);
+                        return (
+                        <div key={schedule.id} style={{ '--pt5-med-color': getMedicationColor(schedule.medication) }} className={`pt5-protocol-row relative overflow-hidden rounded-xl border ${schedule.paused ? 'pt5-protocol-row--paused border-white/[0.05] opacity-70' : 'border-white/[0.06]'}`}>
+                          <div className={`relative z-10 flex items-center justify-between gap-3 p-3 ${schedule.paused ? 'bg-slate-800/35' : 'bg-slate-700/40'}`} style={{ transform: `translateX(${offset}px)`, transition: isDragging ? 'none' : 'transform 200ms ease-out', touchAction: 'pan-y' }} onPointerDown={(e) => onProtocolSwipeStart(e, schedule.id)} onPointerMove={(e) => onProtocolSwipeMove(e, schedule.id)} onPointerUp={(e) => onProtocolSwipeEnd(e, schedule.id)} onPointerCancel={(e) => onProtocolSwipeEnd(e, schedule.id)}>
+                          <button type="button" onClick={() => { if (isSwiped) { setSwipedScheduleId(null); return; } openProtocolEditor(schedule.medication); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                             <div className="p-2 rounded-lg" style={{ backgroundColor: `${getMedicationColor(schedule.medication)}20` }}>
                               <Syringe className="h-4 w-4" style={{ color: getMedicationColor(schedule.medication) }} />
                             </div>
@@ -10003,17 +10427,20 @@ const wipeAllData = () => {
                               <div className="flex items-center gap-2"><span className="truncate text-sm font-medium text-white">{schedule.medication}</span>{schedule.paused && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[9px] font-medium text-amber-300">Paused</span>}</div>
                               <div className="pt5-protocol-dose mt-0.5">{formatProtocolDose(schedule)}</div>
                               <div className="mt-0.5 text-xs text-gray-400">
-                                {schedule.scheduleType === 'specific_days' && schedule.specificDays?.length > 0 
-                                  ? `${schedule.specificDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}`
+                                {schedule.scheduleType === 'specific_days' && schedule.specificDays?.length > 0
+                                  ? `${schedule.specificDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}${schedule.specificDays.length > 1 && schedule.dose != null ? ` · ${Math.round(Number(schedule.dose) * schedule.specificDays.length * 100) / 100} ${schedule.unit || 'mg'}/wk` : ''}`
                                   : `Every ${schedule.frequencyDays} days`}
                                 {schedule.preferredTime && ` · ${formatDoseTime(schedule.preferredTime)}`}
                               </div>
                               {(schedule.route || schedule.cycleOnWeeks) && <div className="mt-0.5 text-[10px] text-gray-500">{[schedule.route, schedule.cycleOnWeeks ? `${schedule.cycleOnWeeks} wk on${schedule.cycleOffWeeks != null ? ` / ${schedule.cycleOffWeeks} off` : ''}` : null].filter(Boolean).join(' · ')}</div>}
                             </div>
                           </button>
-                          <button type="button" onClick={() => openProtocolEditor(schedule.medication)} className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-white/[0.05] hover:text-white" aria-label={`Edit ${schedule.medication} protocol`}><Edit2 className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => { if (isSwiped) { setSwipedScheduleId(null); return; } openProtocolEditor(schedule.medication); }} className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-white/[0.05] hover:text-white" aria-label={`Edit ${schedule.medication} protocol`}><Edit2 className="h-4 w-4" /></button>
+                          </div>
+                          <button type="button" onClick={() => confirmDeleteSchedule(schedule)} className="absolute inset-y-0 right-0 z-0 flex w-[84px] flex-col items-center justify-center gap-1 bg-red-600 text-white" style={{ opacity: isSwiped ? 1 : (isDragging ? Math.min(1, Math.abs(offset) / 84) : 0), transition: isDragging ? 'none' : 'opacity 200ms ease-out' }} aria-label={`Delete ${schedule.medication} protocol`}><Trash2 className="h-5 w-5" /><span className="text-[11px] font-semibold">Delete</span></button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -10037,7 +10464,7 @@ const wipeAllData = () => {
                       <div className="text-gray-300 text-xs space-y-1">
                         <p><strong>Semaglutide:</strong> Start 0.25mg → 0.5mg → 1mg → 1.7mg → 2.4mg (4 weeks each)</p>
                         <p><strong>Tirzepatide:</strong> Start 2.5mg → 5mg → 7.5mg → 10mg → 12.5mg → 15mg (4 weeks each)</p>
-                        <p><strong>Retatrutide:</strong> Start 1mg → 2mg → 4mg → 8mg → 12mg (4-8 weeks each)</p>
+                        <p><strong>Retatrutide:</strong> 2 → 4 → 6 → 9 → 12 mg/week total, 4 weeks each (split dosing = half per shot, twice a week)</p>
                         <p className="text-gray-400 mt-2">💡 Increase only if tolerating well with minimal side effects</p>
                       </div>
                     </div>
@@ -10075,6 +10502,16 @@ const wipeAllData = () => {
 
                 <div className="ui-card p-4">
                   <h3 className="text-white font-medium mb-4 flex items-center gap-2"><TrendingUp className="h-5 w-5 text-violet-400" />Create Titration Plan</h3>
+                  {(() => {
+                    const planSchedule = schedules.find((item) => item.medication === titrationMed);
+                    const planSplit = getSplitWeeklyTotal(planSchedule);
+                    if (!planSplit) return null;
+                    return (
+                      <p className="mb-3 rounded-xl border border-accent/20 bg-accent/[0.045] p-3 text-xs leading-relaxed text-gray-300">
+                        Split dosing: enter steps as <span className="font-semibold text-white">weekly totals</span> — PepTalk splits each step across the dose days ({planSplit.days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}), so each shot is the step total ÷ {planSplit.dosesPerWeek}.
+                      </p>
+                    );
+                  })()}
                   <div className="space-y-3">
                     <div>
                       <label className="text-gray-400 text-sm block mb-1">Medication</label>
@@ -10107,6 +10544,9 @@ const wipeAllData = () => {
                     <h3 className="text-white font-medium mb-3">Active Titration Plans</h3>
                     {titrationPlans.map(plan => {
                       const current = getCurrentTitrationDose(plan);
+                      // Steps are weekly totals — on a split protocol each chip
+                      // is mg/week, split across the week's dose days.
+                      const planIsSplit = getSplitDosesPerWeek(schedules.find((item) => item.medication === plan.medication)) > 0;
                       return (
                         <div key={plan.id} className="rounded-xl p-3 mb-2 border border-white/[0.04] bg-slate-700/40">
                           <div className="flex justify-between items-start">
@@ -10119,7 +10559,7 @@ const wipeAllData = () => {
                           <div className="mt-2 flex flex-wrap gap-2">
                             {plan.steps.map((step, idx) => (
                               <div key={idx} className={`px-2 py-1 rounded text-xs ${current && idx + 1 === current.step ? 'bg-violet-500 text-white' : 'bg-slate-600 text-gray-300'}`}>
-                                {step.dose}{step.unit} × {step.weeks}wk
+                                {planIsSplit ? `${step.dose}${step.unit}/wk × ${step.weeks}wk` : `${step.dose}${step.unit} × ${step.weeks}wk`}
                               </div>
                             ))}
                           </div>
@@ -10128,124 +10568,6 @@ const wipeAllData = () => {
                     })}
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* Notifications Section */}
-            {activeToolSection === 'notifications' && (
-              <div className="space-y-4">
-                <div className="ui-card p-4">
-                  <h3 className="text-white font-medium mb-4 flex items-center gap-2">
-                    <Bell className="h-5 w-5 text-gold-400" />
-                    General reminders
-                  </h3>
-
-                  {/* Permission Status */}
-                  <div className={`rounded-lg p-4 mb-4 ${
-                    notificationPermission === 'granted' ? 'bg-green-500/20 border border-green-500/30' :
-                    notificationPermission === 'denied' ? 'bg-red-500/20 border border-red-500/30' :
-                    'bg-slate-700/50 border border-slate-600'
-                  }`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <div>
-                        <div className="text-white font-medium">Notification Permission</div>
-                        <div className="text-gray-400 text-sm">
-                          {notificationPermission === 'granted' && 'Notifications are enabled.'}
-                          {notificationPermission === 'denied' && (Capacitor.isNativePlatform() ? 'Notifications blocked. Enable in device Settings → Apps → PepTalk → Notifications.' : 'Notifications blocked. Enable in browser settings.')}
-                          {notificationPermission === 'default' && 'Allow notifications for weight and summary reminders.'}
-                        </div>
-                      </div>
-                      {notificationPermission !== 'granted' && notificationPermission !== 'denied' && (
-                        <button 
-                          onClick={requestNotificationPermission}
-                          className="bg-accent hover:bg-gold-600 text-white px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap"
-                        >
-                          Enable
-                        </button>
-                      )}
-                    </div>
-                    {notificationPermission === 'denied' && (
-                      <div className="text-xs text-gray-400 mt-2">
-                        {Capacitor.isNativePlatform() ? 'To enable: Settings → Apps → PepTalk → Notifications → Allow' : 'To enable: Open browser settings → Permissions → Notifications → Allow for this site'}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Notification Settings */}
-                  {notificationPermission === 'granted' && (
-                    <div className="space-y-4">
-                      {/* Weight Log Reminders */}
-                      <div className="rounded-xl p-4 border border-white/[0.04] bg-slate-700/40">
-                        <div className="flex items-center justify-between mb-3">
-                          <div>
-                            <div className="text-white font-medium">Weight Log Reminders</div>
-                            <div className="text-gray-400 text-sm">Daily reminder to log your weight</div>
-                          </div>
-                          <button
-                            onClick={() => updateNotificationSettings({ weightReminders: !notificationSettings.weightReminders })}
-                            className={`relative w-12 h-6 rounded-full transition-colors ${
-                              notificationSettings.weightReminders ? 'bg-pink-500' : 'bg-slate-600'
-                            }`}
-                          >
-                            <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                              notificationSettings.weightReminders ? 'right-1' : 'left-1'
-                            }`} />
-                          </button>
-                        </div>
-                        {notificationSettings.weightReminders && (
-                          <div>
-                            <label className="text-gray-400 text-sm block mb-1">Reminder Time</label>
-                            <input
-                              type="time"
-                              value={notificationSettings.weightReminderTime}
-                              onChange={(e) => updateNotificationSettings({ weightReminderTime: e.target.value })}
-                              className="w-full bg-slate-600 text-white rounded-lg px-4 py-2"
-                            />
-                            <p className="text-gray-500 text-xs mt-1">Daily reminder to log your morning weight</p>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="rounded-xl p-4 border border-white/[0.04] bg-slate-700/40">
-                        <div className="flex items-center justify-between mb-3">
-                          <div><div className="text-white font-medium">Daily Schedule Summary</div><div className="text-gray-400 text-sm">A morning prompt to review today’s doses</div></div>
-                          <button onClick={() => updateNotificationSettings({ dailySummary: !notificationSettings.dailySummary })} className={`relative w-12 h-6 rounded-full transition-colors ${notificationSettings.dailySummary ? 'bg-sky-500' : 'bg-slate-600'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${notificationSettings.dailySummary ? 'right-1' : 'left-1'}`} /></button>
-                        </div>
-                        {notificationSettings.dailySummary && <div><label className="text-gray-400 text-sm block mb-1">Summary time</label><input type="time" value={notificationSettings.dailySummaryTime || '07:00'} onChange={(e) => updateNotificationSettings({ dailySummaryTime: e.target.value })} className="w-full bg-slate-600 text-white rounded-lg px-4 py-2" /></div>}
-                      </div>
-
-                      <div className="rounded-xl p-4 border border-white/[0.04] bg-slate-700/40">
-                        <div className="flex items-center justify-between mb-3">
-                          <div><div className="text-white font-medium">Weekly Summary</div><div className="text-gray-400 text-sm">Review weight trend, adherence, and dose history</div></div>
-                          <button onClick={() => updateNotificationSettings({ weeklySummary: !notificationSettings.weeklySummary })} className={`relative w-12 h-6 rounded-full transition-colors ${notificationSettings.weeklySummary ? 'bg-violet-500' : 'bg-slate-600'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${notificationSettings.weeklySummary ? 'right-1' : 'left-1'}`} /></button>
-                        </div>
-                        {notificationSettings.weeklySummary && (
-                          <div className="grid grid-cols-2 gap-3">
-                            <label><span className="text-gray-400 text-sm block mb-1">Day</span><select value={notificationSettings.weeklySummaryDay ?? 0} onChange={(event) => updateNotificationSettings({ weeklySummaryDay: Number(event.target.value) })} className="w-full bg-slate-600 text-white rounded-lg px-3 py-2">{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>
-                            <label><span className="text-gray-400 text-sm block mb-1">Time</span><input type="time" value={notificationSettings.weeklySummaryTime || '18:00'} onChange={(event) => updateNotificationSettings({ weeklySummaryTime: event.target.value })} className="w-full bg-slate-600 text-white rounded-lg px-3 py-2" /></label>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Test Notification */}
-                      <button
-                        onClick={() => showNotification({
-                          title: '🎉 Test Notification',
-                          body: 'Notifications are working. Weight and summary reminders will appear like this.',
-                          tag: 'test'
-                        })}
-                        className="w-full btn-secondary text-white font-medium py-3 rounded-lg transform hover:scale-105 transition-all"
-                      >
-                        Send Test Notification
-                      </button>
-                    </div>
-                  )}
-                  <div className="mt-4 rounded-xl border border-sky-400/20 bg-sky-500/[0.06] p-4">
-                    <div className="flex items-start gap-3"><CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" /><div><div className="font-medium text-white">Reliable iPhone reminders</div><p className="mt-1 text-xs leading-relaxed text-gray-400">Because PepTalk is currently a web app, iPhone may suspend web notifications when it is closed. Add the enabled general reminders to Apple Calendar for reliable delivery.</p></div></div>
-                    <button type="button" onClick={downloadGeneralReminderCalendar} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-400"><Download className="h-4 w-4" />Add general reminders to Apple Calendar</button>
-                    <p className="mt-2 text-[10px] text-gray-500">On iPhone, open the downloaded PepTalk calendar file and choose Add All.</p>
-                  </div>
-                </div>
               </div>
             )}
 
@@ -10807,8 +11129,124 @@ const wipeAllData = () => {
             )}
           </div>
             )}
+            {activeTab === 'more' && activeMoreSection === 'settings' && (
+              <div className="space-y-4">
+                <div className="ui-card p-4">
+                  <h3 className="text-white font-medium mb-4 flex items-center gap-2">
+                    <Bell className="h-5 w-5 text-gold-400" />
+                    General reminders
+                  </h3>
+
+                  {/* Permission Status */}
+                  <div className={`rounded-lg p-4 mb-4 ${
+                    notificationPermission === 'granted' ? 'bg-green-500/20 border border-green-500/30' :
+                    notificationPermission === 'denied' ? 'bg-red-500/20 border border-red-500/30' :
+                    'bg-slate-700/50 border border-slate-600'
+                  }`}>
+                    <div className="flex items-center justify-between mb-2">
+                      <div>
+                        <div className="text-white font-medium">Notification Permission</div>
+                        <div className="text-gray-400 text-sm">
+                          {notificationPermission === 'granted' && 'Notifications are enabled.'}
+                          {notificationPermission === 'denied' && (Capacitor.isNativePlatform() ? 'Notifications blocked. Enable in device Settings → Apps → PepTalk → Notifications.' : 'Notifications blocked. Enable in browser settings.')}
+                          {notificationPermission === 'default' && 'Allow notifications for weight and summary reminders.'}
+                        </div>
+                      </div>
+                      {notificationPermission !== 'granted' && notificationPermission !== 'denied' && (
+                        <button 
+                          onClick={requestNotificationPermission}
+                          className="bg-accent hover:bg-gold-600 text-white px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap"
+                        >
+                          Enable
+                        </button>
+                      )}
+                    </div>
+                    {notificationPermission === 'denied' && (
+                      <div className="text-xs text-gray-400 mt-2">
+                        {Capacitor.isNativePlatform() ? 'To enable: Settings → Apps → PepTalk → Notifications → Allow' : 'To enable: Open browser settings → Permissions → Notifications → Allow for this site'}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Notification Settings */}
+                  {notificationPermission === 'granted' && (
+                    <div className="space-y-4">
+                      {/* Weight Log Reminders */}
+                      <div className="rounded-xl p-4 border border-white/[0.04] bg-slate-700/40">
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            <div className="text-white font-medium">Weight Log Reminders</div>
+                            <div className="text-gray-400 text-sm">Daily reminder to log your weight</div>
+                          </div>
+                          <button
+                            onClick={() => updateNotificationSettings({ weightReminders: !notificationSettings.weightReminders })}
+                            className={`relative w-12 h-6 rounded-full transition-colors ${
+                              notificationSettings.weightReminders ? 'bg-pink-500' : 'bg-slate-600'
+                            }`}
+                          >
+                            <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                              notificationSettings.weightReminders ? 'right-1' : 'left-1'
+                            }`} />
+                          </button>
+                        </div>
+                        {notificationSettings.weightReminders && (
+                          <div>
+                            <label className="text-gray-400 text-sm block mb-1">Reminder Time</label>
+                            <input
+                              type="time"
+                              value={notificationSettings.weightReminderTime}
+                              onChange={(e) => updateNotificationSettings({ weightReminderTime: e.target.value })}
+                              className="w-full bg-slate-600 text-white rounded-lg px-4 py-2"
+                            />
+                            <p className="text-gray-500 text-xs mt-1">Daily reminder to log your morning weight</p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl p-4 border border-white/[0.04] bg-slate-700/40">
+                        <div className="flex items-center justify-between mb-3">
+                          <div><div className="text-white font-medium">Daily Schedule Summary</div><div className="text-gray-400 text-sm">A morning prompt to review today’s doses</div></div>
+                          <button onClick={() => updateNotificationSettings({ dailySummary: !notificationSettings.dailySummary })} className={`relative w-12 h-6 rounded-full transition-colors ${notificationSettings.dailySummary ? 'bg-sky-500' : 'bg-slate-600'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${notificationSettings.dailySummary ? 'right-1' : 'left-1'}`} /></button>
+                        </div>
+                        {notificationSettings.dailySummary && <div><label className="text-gray-400 text-sm block mb-1">Summary time</label><input type="time" value={notificationSettings.dailySummaryTime || '07:00'} onChange={(e) => updateNotificationSettings({ dailySummaryTime: e.target.value })} className="w-full bg-slate-600 text-white rounded-lg px-4 py-2" /></div>}
+                      </div>
+
+                      <div className="rounded-xl p-4 border border-white/[0.04] bg-slate-700/40">
+                        <div className="flex items-center justify-between mb-3">
+                          <div><div className="text-white font-medium">Weekly Summary</div><div className="text-gray-400 text-sm">Review weight trend, adherence, and dose history</div></div>
+                          <button onClick={() => updateNotificationSettings({ weeklySummary: !notificationSettings.weeklySummary })} className={`relative w-12 h-6 rounded-full transition-colors ${notificationSettings.weeklySummary ? 'bg-violet-500' : 'bg-slate-600'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${notificationSettings.weeklySummary ? 'right-1' : 'left-1'}`} /></button>
+                        </div>
+                        {notificationSettings.weeklySummary && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <label><span className="text-gray-400 text-sm block mb-1">Day</span><select value={notificationSettings.weeklySummaryDay ?? 0} onChange={(event) => updateNotificationSettings({ weeklySummaryDay: Number(event.target.value) })} className="w-full bg-slate-600 text-white rounded-lg px-3 py-2">{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>
+                            <label><span className="text-gray-400 text-sm block mb-1">Time</span><input type="time" value={notificationSettings.weeklySummaryTime || '18:00'} onChange={(event) => updateNotificationSettings({ weeklySummaryTime: event.target.value })} className="w-full bg-slate-600 text-white rounded-lg px-3 py-2" /></label>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Test Notification */}
+                      <button
+                        onClick={() => showNotification({
+                          title: '🎉 Test Notification',
+                          body: 'Notifications are working. Weight and summary reminders will appear like this.',
+                          tag: 'test'
+                        })}
+                        className="w-full btn-secondary text-white font-medium py-3 rounded-lg transform hover:scale-105 transition-all"
+                      >
+                        Send Test Notification
+                      </button>
+                    </div>
+                  )}
+                  <div className="mt-4 rounded-xl border border-sky-400/20 bg-sky-500/[0.06] p-4">
+                    <div className="flex items-start gap-3"><CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" /><div><div className="font-medium text-white">Reliable iPhone reminders</div><p className="mt-1 text-xs leading-relaxed text-gray-400">Because PepTalk is currently a web app, iPhone may suspend web notifications when it is closed. Add the enabled general reminders to Apple Calendar for reliable delivery.</p></div></div>
+                    <button type="button" onClick={downloadGeneralReminderCalendar} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-semibold text-white hover:bg-sky-400"><Download className="h-4 w-4" />Add general reminders to Apple Calendar</button>
+                    <p className="mt-2 text-[10px] text-gray-500">On iPhone, open the downloaded PepTalk calendar file and choose Add All.</p>
+                  </div>
+                </div>
+              </div>
+            )}
             {activeTab === 'more' && activeMoreSection === 'wellness' && (
-          <div className="space-y-4 tab-enter">
+          <div className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="ui-card p-4">
               <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2"><Moon className="h-6 w-6 text-indigo-400" />Sleep</h2>
               <p className="text-gray-400 text-sm mb-4">Log bed / wake times and a simple quality score. Shown in Summary &quot;This week&quot;.</p>
@@ -10894,7 +11332,7 @@ const wipeAllData = () => {
           </div>
             )}
             {activeTab === 'more' && activeMoreSection === 'help' && (
-          <div className="space-y-4 tab-enter">
+          <div className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="ui-card p-4">
               <h2 className="text-xl font-bold text-white mb-2 flex items-center gap-2"><HelpCircle className="h-6 w-6 text-gold-400" />FAQ</h2>
               <p className="text-gray-400 text-sm mb-4">Quick answers about PepTalk. Not medical advice.</p>
@@ -10913,7 +11351,7 @@ const wipeAllData = () => {
           </div>
             )}
             {activeTab === 'more' && activeMoreSection === 'glucose' && (
-          <div className="space-y-4 tab-enter">
+          <div className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="ui-card p-4">
               <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2"><Droplet className="h-6 w-6 text-green-500" />Glucose & A1C</h2>
               <p className="text-gray-400 text-sm mb-4">Log blood sugar and A1C. Shown in &quot;This week&quot; on Summary.</p>
@@ -11009,7 +11447,7 @@ const wipeAllData = () => {
           </div>
             )}
             {activeTab === 'more' && activeMoreSection === 'labs' && (
-          <div className="space-y-4 tab-enter">
+          <div className={`space-y-4 tab-enter tab-slide-${tabDirection}`}>
             <div className="ui-card p-4">
               <h2 className="text-xl font-bold text-white mb-1 flex items-center gap-2"><Activity className="h-6 w-6 text-cyan-400" />Bloodwork & Labs</h2>
               <p className="text-gray-400 text-sm mb-4">Log any lab result (Testosterone, lipids, etc.) and see trends over time.</p>
@@ -11239,6 +11677,16 @@ const wipeAllData = () => {
                           return <button key={`${day}-${index}`} type="button" onClick={() => setProtocolDraft((draft) => ({ ...draft, specificDays: selected ? draft.specificDays.filter((value) => value !== index) : [...draft.specificDays, index].sort() }))} className={`aspect-square rounded-xl text-xs font-semibold ${selected ? 'bg-gold-500 text-slate-950' : 'border border-white/[0.07] bg-slate-800 text-gray-500'}`}>{day}</button>;
                         })}
                       </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => setProtocolDraft((draft) => ({ ...draft, specificDays: [3, 6] }))} className="rounded-lg border border-white/[0.07] bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-gray-300 hover:text-white">Sat + Wed</button>
+                        <button type="button" onClick={() => setProtocolDraft((draft) => ({ ...draft, specificDays: [1, 4] }))} className="rounded-lg border border-white/[0.07] bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-gray-300 hover:text-white">Mon + Thu</button>
+                      </div>
+                      {protocolDraft.specificDays.length > 1 && Number(protocolDraft.dose) > 0 && (
+                        <div className="mt-3 rounded-xl border border-accent/20 bg-accent/[0.045] p-3 text-xs text-gray-300">
+                          Split dosing: <span className="font-semibold text-white">{protocolDraft.dose} {protocolDraft.unit} × {protocolDraft.specificDays.length} days/week = {Math.round(Number(protocolDraft.dose) * protocolDraft.specificDays.length * 100) / 100} {protocolDraft.unit}/week</span>
+                          <span className="mt-1 block text-[11px] text-gray-500">Escalation steps are weekly totals — this step’s per-shot dose is shown above.</span>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -11288,19 +11736,27 @@ const wipeAllData = () => {
 
             <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl border-t border-white/[0.08] bg-slate-950/95 p-4 backdrop-blur-xl">
               <button type="button" onClick={saveProtocol} className="ui-btn-primary flex min-h-12 w-full items-center justify-center gap-2 text-sm font-semibold"><CheckCircle className="h-4 w-4" /> Save protocol</button>
+              {schedules.some((schedule) => schedule.medication === protocolDraft.medication) && (
+                <button type="button" onClick={() => { const existing = schedules.find((schedule) => schedule.medication === protocolDraft.medication); if (!existing) return; if (!window.confirm(`Delete the ${existing.medication} protocol? Your dose history stays, but the plan and its reminders go away.`)) return; deleteSchedule(existing.id); setProtocolEditorMed(null); setProtocolDraft(null); }} className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 text-sm font-semibold text-red-300"><Trash2 className="h-4 w-4" /> Delete protocol</button>
+              )}
             </div>
           </div>
         </div>
       )}
 
       <nav className="peptalk-bottom-nav" aria-label="Main navigation">
-        <div className="bottom-nav-shell max-w-2xl mx-auto grid grid-cols-4 gap-1">
+        <div className="bottom-nav-shell max-w-2xl mx-auto grid grid-cols-5 gap-1">
           {MAIN_TABS.map((tab) => (
             <button
               type="button"
               key={tab.id}
               onClick={() => {
+                const order = ['summary', 'protocols', 'weight', 'insights', 'more'];
+                const from = order.indexOf(activeTab);
+                const to = order.indexOf(tab.id);
+                setTabDirection(from === -1 || to === -1 || to >= from ? 'fwd' : 'back');
                 setActiveTab(tab.id);
+                if (tab.id === 'more' && activeToolSection === 'schedule') setActiveToolSection(Capacitor.isNativePlatform() ? 'titration' : 'calculator');
                 if (tab.id === 'protocols') {
                   setActiveMoreSection('tools');
                   setActiveToolSection('schedule');
@@ -11308,7 +11764,7 @@ const wipeAllData = () => {
                 setShowAddForm(false);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`ui-tab ${activeTab === tab.id || (tab.id === 'more' && activeTab === 'injections') ? 'ui-tab-active' : ''}`}
+              className={`ui-tab ${activeTab === tab.id || (tab.id === 'more' && ['injections', 'journal', 'goals'].includes(activeTab)) ? 'ui-tab-active' : ''}`}
             >
               <tab.icon className="h-5 w-5 shrink-0" />
               <span>{tab.label}</span>

@@ -52,7 +52,7 @@ function wEnsureIntro(scope) {
     <div>
       <div class="pt-v3-weight-eyebrow">WEIGHT</div>
       <div class="pt-v3-weight-title">Progress without the noise</div>
-      <div class="pt-v3-weight-copy">Trend first, daily readings second. Stack analysis now lives only in Insights.</div>
+      <div class="pt-v3-weight-copy">Trend first, daily readings second. Full stack history lives in Insights.</div>
     </div>
     <button type="button" class="pt-v3-weight-action">Log weight</button>`;
   intro.querySelector('button')?.addEventListener('click', () => {
@@ -93,7 +93,14 @@ function wEnsureMeta(scope) {
 function wBuild() {
   const page = wActivePage();
   document.documentElement.dataset.ptMainPage = page;
-  if (page !== 'weight') return;
+  // Injected nodes are plain DOM, so React does not remove them on a tab
+  // switch — always clear them first, then re-create only if Progress is
+  // actually showing. (Reading the nav's active label at timer time proved
+  // unreliable, and the label here is 'Progress', not 'weight', so the old
+  // page check never ran.)
+  document.querySelectorAll('.pt-v3-weight-intro, .pt-v3-weight-meta').forEach((node) => node.remove());
+  // Content check, not nav check: the weight stats grid only renders on Progress.
+  if (!document.querySelector('.weight-snapshot-grid')) return;
   const scope = wScope();
   if (!scope) return;
   wHideStackAnalysis(scope);

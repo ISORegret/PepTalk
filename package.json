@@ -13,7 +13,7 @@
     "build:android": "node scripts/stamp-version.js && vite build --mode android && npx cap sync android",
     "build:apk": "node scripts/build-apk.js",
     "build:apk:ci": "node scripts/build-apk.js --no-bump",
-    "build:ios": "node scripts/stamp-version.js && vite build && npx cap sync ios",
+    "build:ios": "node scripts/stamp-version.js && vite build --mode ios && npx cap sync ios",
     "preview": "vite preview"
   },
   "dependencies": {

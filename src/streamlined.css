@@ -4,7 +4,7 @@
 .pt-today-quick button { min-height: 74px; }
 
 /* Keep the bottom navigation task-first on compact screens. */
-.peptalk-bottom-nav .bottom-nav-shell { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.peptalk-bottom-nav .bottom-nav-shell { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 @media (max-width: 430px) {
   .pt-today-quick { grid-template-columns: 1fr; }
